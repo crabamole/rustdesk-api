@@ -24,87 +24,52 @@ This website use:
                   Admission webhook: {{ webhook.url }} · public key
                   <ClipboardButton><code data-testid="admission-webhook-key">{{ webhook.public_key }}</code></ClipboardButton>
                 </p>
-                <div class="max-w-full overflow-x-auto">
-                  <table class="w-full table-auto">
-                    <thead class="bg-slate-400">
-                      <tr class="text-center bg-primary">
-                        <th
-                          class="w-1/6 min-w-[160px] border-l border-transparent py-4 px-3 text-lg font-medium text-white lg:py-7 lg:px-4">
-                          Id
-                        </th>
-                        <th class="w-1/6 min-w-[160px] py-4 px-3 text-lg font-medium text-white lg:py-7 lg:px-4">
-                          Status
-                        </th>
-                        <th class="w-1/6 min-w-[160px] py-4 px-3 text-lg font-medium text-white lg:py-7 lg:px-4">
-                          Admission
-                        </th>
-                        <th class="w-1/6 min-w-[160px] py-4 px-3 text-lg font-medium text-white lg:py-7 lg:px-4">
-                          Username
-                        </th>
-                        <th class="w-1/6 min-w-[160px] py-4 px-3 text-lg font-medium text-white lg:py-7 lg:px-4">
-                          Os
-                        </th>
-                        <th class="w-1/6 min-w-[160px] py-4 px-3 text-lg font-medium text-white lg:py-7 lg:px-4">
-                          Ip
-                        </th>
-                        <th
-                          class="w-1/6 min-w-[160px] border-r border-transparent py-4 px-3 text-lg font-medium text-white lg:py-7 lg:px-4">
-                          Cpu
-                        </th>
+                <div class="max-w-full overflow-x-auto lg:overflow-visible">
+                  <table class="w-full table-auto text-sm">
+                    <thead>
+                      <tr class="border-b border-slate-200 bg-slate-100 text-left dark:border-dark-3 dark:bg-dark-2">
+                        <th class="px-3 py-2 font-semibold">ID</th>
+                        <th class="px-3 py-2 font-semibold">Hostname</th>
+                        <th class="px-3 py-2 font-semibold">Status</th>
+                        <th class="px-3 py-2 font-semibold">Admission</th>
+                        <th class="px-3 py-2 font-semibold">Desktop user</th>
+                        <th class="px-3 py-2 font-semibold">OS</th>
+                        <th class="px-3 py-2 font-semibold">IP</th>
                         <th></th>
                       </tr>
                     </thead>
                     <tbody>
-                      <tr v-for="peer in list.items.value" :key="peer.guid">
-                        <td
-                          class="text-dark border-b border-l border-[#E8E8E8] bg-[#F3F6FF] dark:bg-dark-3 dark:border-dark dark:text-dark-7 py-5 px-2 text-center text-base font-medium">
-                          <ClipboardButton>{{ peer.id }}</ClipboardButton>
+                      <tr v-for="peer in list.items.value" :key="peer.guid" class="border-b border-slate-200 dark:border-dark-3">
+                        <td class="whitespace-nowrap px-3 py-2"><ClipboardButton>{{ peer.id }}</ClipboardButton></td>
+                        <td class="px-3 py-2">{{ peer.info.hostname }}</td>
+                        <td class="whitespace-nowrap px-3 py-2">
+                          <span :class="['rounded-full px-2 py-0.5 text-xs', online(peer) ? 'bg-green-100 text-green-800' : 'bg-slate-100 text-slate-600']">
+                            {{ online(peer) ? 'Online' : peer.status === 1 ? 'Offline' : 'Disabled' }}
+                          </span>
+                          <div v-if="!online(peer) && peer.last_online" class="text-xs text-slate-500">Last seen {{ shortTime(peer.last_online) }}</div>
                         </td>
-                        <td
-                          class="text-dark border-b border-[#E8E8E8] bg-white dark:border-dark dark:bg-dark-2 dark:text-dark-7 py-5 px-2 text-center text-base font-medium">
-                          {{ peer.status }}<br/>{{ peer.last_online }}
-                        </td>
-                        <td data-testid="device-admission"
-                          class="text-dark border-b border-[#E8E8E8] bg-[#F3F6FF] dark:bg-dark-3 dark:border-dark dark:text-dark-7 py-5 px-2 text-center text-base font-medium">
-                          {{ peer.admission }}
-                          <div v-if="peer.admission_webhook_result" data-testid="device-webhook-result" class="text-xs font-normal">
-                            {{ peer.admission_webhook_result }}<br v-if="peer.admission_webhook_at" />{{ peer.admission_webhook_at }}
+                        <td data-testid="device-admission" class="px-3 py-2">
+                          <span :class="['rounded-full px-2 py-0.5 text-xs', admissionClass[peer.admission]]">{{ peer.admission }}</span>
+                          <div v-if="peer.admission_webhook_result" data-testid="device-webhook-result" class="max-w-200-px truncate text-xs text-slate-500" :title="peer.admission_webhook_result">
+                            Webhook: {{ peer.admission_webhook_result }}<template v-if="peer.admission_webhook_at">, {{ shortTime(peer.admission_webhook_at) }}</template>
                           </div>
                         </td>
-                        <td
-                          class="text-dark border-b border-[#E8E8E8] bg-[#F3F6FF] dark:bg-dark-3 dark:border-dark dark:text-dark-7 py-5 px-2 text-center text-base font-medium">
-                          {{ peer.info.username }}
-                        </td>
-                        <td
-                          class="text-dark border-b border-[#E8E8E8] bg-white dark:border-dark dark:bg-dark-2 dark:text-dark-7 py-5 px-2 text-center text-base font-medium">
-                          {{ peer.info.os }}
-                        </td>
-                        <td
-                          class="text-dark border-b border-[#E8E8E8] bg-[#F3F6FF] dark:bg-dark-3 dark:border-dark dark:text-dark-7 py-5 px-2 text-center text-base font-medium">
-                          {{ peer.info.ip }}
-                        </td>
-                        <td
-                          class="text-dark border-b border-[#E8E8E8] bg-white dark:bg-dark-3 dark:border-dark dark:text-dark-7 py-5 px-2 text-center text-base font-medium">
-                          {{ peer.info.cpu }}
-                        </td>
-                        <td
-                          class="text-dark border-b border-r border-[#E8E8E8] bg-[#F3F6FF] dark:border-dark dark:bg-dark-2 dark:text-dark-7 py-5 px-2 text-center text-base font-medium">
-                          <button v-for="a in admissions.filter((x) => x.state !== peer.admission)" :key="a.state" @click="admit(peer.id, a.state)" :data-testid="a.testid"
-                            class="mr-2 inline-block px-6 py-2.5 border rounded-md border-primary text-primary hover:bg-primary hover:text-white font-medium">
-                            {{ a.label }}
-                          </button>
-                          <button v-if="webhook.enabled && peer.admission === Admission.Pending" @click="askWebhook(peer.id)" data-testid="device-ask-webhook"
-                            class="mr-2 inline-block px-6 py-2.5 border rounded-md border-primary text-primary hover:bg-primary hover:text-white font-medium">
-                            Ask webhook
-                          </button>
-                          <button @click="resetKey(peer.id)" data-testid="device-reset-key"
-                            class="mr-2 inline-block px-6 py-2.5 border rounded-md border-primary text-primary hover:bg-primary hover:text-white font-medium">
-                            Reset key
-                          </button>
-                          <a href="javascript:alert('todo')"
-                            class="inline-block px-6 py-2.5 border rounded-md border-primary text-primary hover:bg-primary hover:text-white font-medium">
-                            Delete
-                          </a>
+                        <td class="px-3 py-2">{{ peer.info.username }}</td>
+                        <td class="px-3 py-2">{{ peer.info.os }}</td>
+                        <td class="whitespace-nowrap px-3 py-2">{{ peer.info.ip }}</td>
+                        <td class="relative whitespace-nowrap px-3 py-2 text-right">
+                          <button @click.stop="menu = menu === peer.guid ? '' : peer.guid" data-testid="device-actions"
+                            class="rounded-md border border-slate-300 px-3 py-1 hover:bg-slate-100 dark:hover:bg-dark-3">Actions ▾</button>
+                          <div v-if="menu === peer.guid" @click="menu = ''"
+                            class="absolute right-3 z-10 mt-1 w-44 rounded-lg border border-slate-300 bg-white py-1 text-left shadow-lg dark:bg-dark-2">
+                            <button v-for="a in admissions.filter((x) => x.state !== peer.admission)" :key="a.state" @click="admit(peer.id, a.state)" :data-testid="a.testid"
+                              class="block w-full px-4 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-dark-3">{{ a.label }}</button>
+                            <button v-if="webhook.enabled && peer.admission === Admission.Pending" @click="askWebhook(peer.id)" data-testid="device-ask-webhook"
+                              class="block w-full px-4 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-dark-3">Ask webhook</button>
+                            <hr class="my-1 border-slate-200" />
+                            <button @click="resetKey(peer.id)" data-testid="device-reset-key"
+                              class="block w-full px-4 py-1.5 text-left text-red-700 hover:bg-slate-100 dark:hover:bg-dark-3">Reset key…</button>
+                          </div>
                         </td>
                       </tr>
                     </tbody>
@@ -118,7 +83,7 @@ This website use:
         <!-- ====== Table Section End -->
 </template>
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue';
+import { onMounted, onUnmounted, ref, watch } from 'vue';
 import ClipboardButton from './ClipboardButton.vue';
 import ListPager from './ListPager.vue';
 import { askAdmissionWebhook, getAdmissionWebhook, listPeers, resetPeerKey, setPeerAdmission } from '@/utilities/api';
@@ -130,8 +95,31 @@ const list = usePagedList((current, pageSize, q) => listPeers(current, pageSize,
 const admissions = [
     { state: Admission.Admitted, label: 'Admit', testid: 'device-admit' },
     { state: Admission.Rejected, label: 'Reject', testid: 'device-reject' },
-    { state: Admission.Pending, label: 'Pending', testid: 'device-pending' },
+    { state: Admission.Pending, label: 'Move to pending', testid: 'device-pending' },
 ];
+const admissionClass: Record<string, string> = {
+    [Admission.Admitted]: 'bg-blue-100 text-blue-800',
+    [Admission.Pending]: 'bg-amber-100 text-amber-800',
+    [Admission.Rejected]: 'bg-red-100 text-red-800',
+};
+const menu = ref('');
+const closeMenu = () => (menu.value = '');
+
+// Postgres text timestamps: "2026-11-22 08:50:12.707502+00".
+function toTime(value: string): number {
+    return Date.parse(value.replace(' ', 'T').replace(/([+-]\d\d)$/, '$1:00'));
+}
+
+// Devices send a heartbeat every 15 s.
+function online(peer: { status: number; last_online: string }): boolean {
+    const t = toTime(peer.last_online);
+    return peer.status === 1 && !Number.isNaN(t) && Date.now() - t < 60_000;
+}
+
+function shortTime(value: string): string {
+    const t = toTime(value);
+    return Number.isNaN(t) ? value : new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
 
 const webhook = ref({ enabled: false, url: '', public_key: '' });
 
@@ -161,7 +149,10 @@ function resetKey(id: string): void {
 }
 
 onMounted(() => {
+    document.addEventListener('click', closeMenu);
     list.load(1);
     getAdmissionWebhook().then((info) => (webhook.value = info)).catch(() => undefined);
 });
+
+onUnmounted(() => document.removeEventListener('click', closeMenu));
 </script>
