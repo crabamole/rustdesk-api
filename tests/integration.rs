@@ -2947,6 +2947,10 @@ async fn test_audit_retention_get_put() {
     let body: Value = client.get("/api/audit/retention").header(auth_header(&admin)).dispatch().await.into_json().await.unwrap();
     assert_eq!(body["limits"]["file"], 365);
 
+    let resp = client.put("/api/audit/retention").header(auth_header(&admin)).header(ContentType::JSON)
+        .body(r#"{"clipbaord":10}"#).dispatch().await;
+    assert_ne!(resp.status(), Status::Ok);
+
     let log: Value = client.get("/api/audits/console?current=1&pageSize=1").header(auth_header(&admin)).dispatch().await.into_json().await.unwrap();
     assert_eq!(log["data"][0]["iop"], 32);
 }

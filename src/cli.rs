@@ -202,7 +202,6 @@ pub enum PeerCommand {
     },
 }
 
-/// Runs a `peer` subcommand and returns the message to print.
 #[derive(Subcommand, Debug)]
 pub enum AuditCommand {
     /// Delete audit rows older than the retention policy now
@@ -221,6 +220,7 @@ pub async fn run_audit(cmd: &AuditCommand, db_url: &str) -> Result<String, Strin
     Ok(counts.iter().map(|(k, n)| format!("{}: {n} rows {verb}", k.key())).collect::<Vec<_>>().join("\n"))
 }
 
+/// Runs a `peer` subcommand and returns the message to print.
 pub async fn run_peer(cmd: &PeerCommand, db_url: &str) -> Result<String, String> {
     let state = ApiState::new_with_db(db_url).await;
     let (id, admission) = match cmd {

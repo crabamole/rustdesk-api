@@ -50,6 +50,7 @@ impl Default for AuditRetention {
 
 /// `PUT /api/audit/retention` body; a kind left out keeps its value.
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct AuditRetentionUpdate {
     pub conn: Option<u32>,
     pub file: Option<u32>,

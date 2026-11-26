@@ -529,6 +529,17 @@ value must be 7 to 3650. The defaults apply until an admin changes them.
 | `clipboard` | `audit_clipboard` | 90 |
 | `console` | `audit_console` | 730 |
 
+**Upgrade.** Migration 0021 rewrites the five audit tables once and locks them while it runs. On a
+large database, back up first and allow the api-server enough start time. The chart startup probe
+allows 60 checks, 5 s apart (5 minutes), and has no value to change. One minute after the first
+start, the default policy deletes conn, file, login and alarm rows older than 365 days, clipboard
+rows older than 90 days and console rows older than 730 days. To keep every row, insert this
+before the upgrade:
+
+```sql
+INSERT INTO settings(key,value) VALUES ('audit_retention','{"conn":0,"file":0,"login":0,"alarm":0,"clipboard":0,"console":0}');
+```
+
 - `GET /api/audit/retention` (admin) returns `limits`, `defaults` and `last_purge`
   (`at` in Unix seconds, `deleted` rows per kind).
 - `PUT /api/audit/retention` (admin) takes any subset of the kinds; a kind left out keeps its value.

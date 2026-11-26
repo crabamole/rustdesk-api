@@ -1043,7 +1043,10 @@ pub struct AuditPurger {
 impl AuditPurger {
     pub async fn run(&self, dry_run: bool) -> Result<Option<Vec<(utils::retention::AuditKind, u64)>>, String> {
         let r = match self.db.get_setting("audit_retention").await.ok_or("cannot read the retention policy")? {
-            Some(v) => serde_json::from_str(&v).unwrap_or_default(),
+            Some(v) => serde_json::from_str::<utils::retention::AuditRetention>(&v)
+                .map_err(|e| format!("audit purge: the stored retention policy is not valid: {e}"))?
+                .apply(&Default::default())
+                .map_err(|e| format!("audit purge: the stored retention policy is not valid: {e}"))?,
             None => utils::retention::AuditRetention::defaults(),
         };
         let limits: Vec<_> = utils::retention::AuditKind::ALL.iter().map(|&k| (k, r.days(k))).collect();
@@ -2567,6 +2570,22 @@ mod tests {
         assert_eq!(count("audit_console").await, 2, "0 keeps every row");
         let last = state.audit_purge_last().await.unwrap().unwrap();
         assert_eq!(last.deleted.get("clipboard"), Some(&1));
+    }
+
+    #[tokio::test]
+    async fn purge_refuses_an_invalid_stored_policy_and_deletes_nothing() {
+        let state = test_state().await;
+        let pool = state.db.pool_for_test();
+        sqlx::query("INSERT INTO audit_clipboard (guid, remote, type, format, size, info, created_at) \
+             VALUES (gen_random_uuid()::text::bytea, 'd'::bytea, 0, 'text', 1, '{}', now() - interval '1000 days')")
+            .execute(pool).await.unwrap();
+        for bad in [r#"{"clipboard":5}"#, "not json", r#"{"conn":4294967295}"#] {
+            state.db.put_setting("audit_retention", bad).await.unwrap();
+            let e = state.purge_audit_logs(false).await.unwrap_err();
+            assert!(e.starts_with("audit purge: "), "{e}");
+        }
+        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM audit_clipboard").fetch_one(pool).await.unwrap();
+        assert_eq!(n, 1);
     }
 
     #[tokio::test]

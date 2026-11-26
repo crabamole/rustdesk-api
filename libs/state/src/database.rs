@@ -161,16 +161,17 @@ impl Database {
         let result: Result<Vec<(utils::retention::AuditKind, u64)>, sqlx::Error> = async {
             let mut out = Vec::new();
             for &(kind, days) in limits.iter().filter(|(_, d)| *d > 0) {
+                let days = i32::try_from(days).map_err(|_| sqlx::Error::Protocol(format!("{} limit {days} is too large", kind.key())))?;
                 let t = kind.table();
                 let n = if dry_run {
                     sqlx::query_scalar::<_, i64>(&format!("SELECT COUNT(*) FROM {t} WHERE created_at < now() - make_interval(days => $1)"))
-                        .bind(days as i32).fetch_one(&mut *conn).await? as u64
+                        .bind(days).fetch_one(&mut *conn).await? as u64
                 } else {
                     let mut total = 0u64;
                     loop {
                         let n = sqlx::query(&format!(
                             "DELETE FROM {t} WHERE ctid IN (SELECT ctid FROM {t} WHERE created_at < now() - make_interval(days => $1) LIMIT $2)"))
-                            .bind(days as i32).bind(AUDIT_PURGE_BATCH).execute(&mut *conn).await?.rows_affected();
+                            .bind(days).bind(AUDIT_PURGE_BATCH).execute(&mut *conn).await?.rows_affected();
                         total += n;
                         if n < AUDIT_PURGE_BATCH as u64 { break; }
                     }

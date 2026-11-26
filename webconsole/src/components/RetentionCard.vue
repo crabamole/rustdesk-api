@@ -12,6 +12,7 @@
                 </label>
             </div>
             <button @click="save" :disabled="!loaded" data-testid="retention-save" class="mt-3 rounded-md bg-slate-600 px-4 py-2 text-white disabled:opacity-50">Save</button>
+            <p v-if="loadError" class="mt-2 text-sm text-red-600" data-testid="retention-error">Cannot load the retention policy: {{ loadError }}</p>
             <p class="mt-2 text-xs text-slate-500" data-testid="retention-last">{{ lastText }}</p>
         </div>
     </section>
@@ -29,6 +30,7 @@ const limits = ref<AuditRetention>({ conn: 0, file: 0, login: 0, alarm: 0, clipb
 const defaults = ref<AuditRetention>({ ...limits.value });
 const last = ref<AuditPurgeRun | null>(null);
 const loaded = ref(false);
+const loadError = ref('');
 
 const lastText = computed(() => {
     if (!last.value) return 'No purge yet.';
@@ -53,5 +55,5 @@ function save(): void {
         .catch((error) => window.alert(`Retention not saved: ${error?.response?.data ?? error?.response?.status ?? error}`));
 }
 
-onMounted(() => getAuditRetention().then(show).catch(() => undefined));
+onMounted(() => getAuditRetention().then(show).catch((error) => { loadError.value = String(error?.response?.data ?? error?.response?.status ?? error); }));
 </script>
