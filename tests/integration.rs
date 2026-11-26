@@ -2925,3 +2925,43 @@ async fn test_admission_webhook_routes_refuse_non_admin() {
     let s = client.get("/api/admission/webhook").header(auth_header(&carol)).dispatch().await.status();
     assert!(s == Status::Unauthorized || s == Status::Forbidden, "{s}");
 }
+
+#[rocket::async_test]
+async fn test_audit_retention_get_put() {
+    let (client, _dir) = test_client().await;
+    let admin = login_admin(&client).await;
+    let body: Value = client.get("/api/audit/retention").header(auth_header(&admin)).dispatch().await.into_json().await.unwrap();
+    assert_eq!(body["limits"]["clipboard"], 90);
+    assert_eq!(body["defaults"]["console"], 730);
+    assert!(body["last_purge"].is_null());
+
+    let resp = client.put("/api/audit/retention").header(auth_header(&admin)).header(ContentType::JSON)
+        .body(r#"{"clipboard":30}"#).dispatch().await;
+    assert_eq!(resp.status(), Status::Ok);
+    let body: Value = resp.into_json().await.unwrap();
+    assert_eq!((body["limits"]["clipboard"].as_u64(), body["limits"]["conn"].as_u64()), (Some(30), Some(365)));
+
+    let resp = client.put("/api/audit/retention").header(auth_header(&admin)).header(ContentType::JSON)
+        .body(r#"{"file":3}"#).dispatch().await;
+    assert_eq!(resp.status(), Status::BadRequest);
+    let body: Value = client.get("/api/audit/retention").header(auth_header(&admin)).dispatch().await.into_json().await.unwrap();
+    assert_eq!(body["limits"]["file"], 365);
+
+    let log: Value = client.get("/api/audits/console?current=1&pageSize=1").header(auth_header(&admin)).dispatch().await.into_json().await.unwrap();
+    assert_eq!(log["data"][0]["iop"], 32);
+}
+
+#[rocket::async_test]
+async fn test_audit_retention_refuses_non_admin() {
+    let (client, _dir) = test_client().await;
+    login_admin(&client).await;
+    let state = client.rocket().state::<state::ApiState>().unwrap();
+    state.test_oidc_login(&"carol".to_string()).await;
+    state.set_admin("carol@example.org", true).await.unwrap();
+    state.set_admin("carol@example.org", false).await.unwrap();
+    let carol = oidc_token(&client, "carol").await;
+    let s = client.get("/api/audit/retention").header(auth_header(&carol)).dispatch().await.status();
+    assert!(s == Status::Unauthorized || s == Status::Forbidden, "{s}");
+    let s = client.put("/api/audit/retention").header(auth_header(&carol)).header(ContentType::JSON).body("{}").dispatch().await.status();
+    assert!(s == Status::Unauthorized || s == Status::Forbidden, "{s}");
+}

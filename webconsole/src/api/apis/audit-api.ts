@@ -30,6 +30,8 @@ import { AuditPageForAuditFileLog } from '../models';
 import { AuditPageForAuditLoginLog } from '../models';
 import { AuditRefResponse } from '../models';
 import { AuditRequest } from '../models';
+import { AuditRetentionResponse } from '../models';
+import { AuditRetentionUpdate } from '../models';
 /**
  * AuditApi - axios parameter creator
  * @export
@@ -413,6 +415,101 @@ export const AuditApiAxiosParamCreator = function (configuration?: Configuration
             localVarUrlObj.search = (new URLSearchParams(query)).toString();
             let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
             localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: localVarUrlObj.pathname + localVarUrlObj.search + localVarUrlObj.hash,
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * Admin-only. Days each kind of audit log is kept (0 keeps every row) and the last purge (design-audit-retention.md).
+         * @summary Audit retention
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        auditRetentionGet: async (options: AxiosRequestConfig = {}): Promise<RequestArgs> => {
+            const localVarPath = `/api/audit/retention`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, 'https://example.com');
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+            const localVarRequestOptions :AxiosRequestConfig = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication authorization_admin required
+            // http bearer authentication required
+            if (configuration && configuration.accessToken) {
+                const accessToken = typeof configuration.accessToken === 'function'
+                    ? await configuration.accessToken()
+                    : await configuration.accessToken;
+                localVarHeaderParameter["Authorization"] = "Bearer " + accessToken;
+            }
+
+            const query = new URLSearchParams(localVarUrlObj.search);
+            for (const key in localVarQueryParameter) {
+                query.set(key, localVarQueryParameter[key]);
+            }
+            for (const key in options.params) {
+                query.set(key, options.params[key]);
+            }
+            localVarUrlObj.search = (new URLSearchParams(query)).toString();
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: localVarUrlObj.pathname + localVarUrlObj.search + localVarUrlObj.hash,
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * Admin-only. A kind left out keeps its value. Each limit is 0 or 7 to 3650 days; 400 names the first value out of range, and nothing is saved then.
+         * @summary Set audit retention
+         * @param {AuditRetentionUpdate} body 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        auditRetentionPut: async (body: AuditRetentionUpdate, options: AxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'body' is not null or undefined
+            if (body === null || body === undefined) {
+                throw new RequiredError('body','Required parameter body was null or undefined when calling auditRetentionPut.');
+            }
+            const localVarPath = `/api/audit/retention`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, 'https://example.com');
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+            const localVarRequestOptions :AxiosRequestConfig = { method: 'PUT', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication authorization_admin required
+            // http bearer authentication required
+            if (configuration && configuration.accessToken) {
+                const accessToken = typeof configuration.accessToken === 'function'
+                    ? await configuration.accessToken()
+                    : await configuration.accessToken;
+                localVarHeaderParameter["Authorization"] = "Bearer " + accessToken;
+            }
+
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            const query = new URLSearchParams(localVarUrlObj.search);
+            for (const key in localVarQueryParameter) {
+                query.set(key, localVarQueryParameter[key]);
+            }
+            for (const key in options.params) {
+                query.set(key, options.params[key]);
+            }
+            localVarUrlObj.search = (new URLSearchParams(query)).toString();
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            const needsSerialization = (typeof body !== "string") || localVarRequestOptions.headers['Content-Type'] === 'application/json';
+            localVarRequestOptions.data =  needsSerialization ? JSON.stringify(body !== undefined ? body : {}) : (body || "");
 
             return {
                 url: localVarUrlObj.pathname + localVarUrlObj.search + localVarUrlObj.hash,
@@ -974,6 +1071,52 @@ export const AuditApiFp = function(configuration?: Configuration) {
             };
         },
         /**
+         * Admin-only. Days each kind of audit log is kept (0 keeps every row) and the last purge (design-audit-retention.md).
+         * @summary Audit retention
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async auditRetentionGet(options?: AxiosRequestConfig): Promise<AxiosResponse<AuditRetentionResponse>> {
+            return AuditApiFp(configuration).auditRetentionGet(options).then((request) => request(axios, basePath));
+        },
+        /**
+         * Admin-only. Days each kind of audit log is kept (0 keeps every row) and the last purge (design-audit-retention.md).
+         * @summary Audit retention
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async auditRetentionGet(options?: AxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => Promise<AxiosResponse<AuditRetentionResponse>>> {
+            const localVarAxiosArgs = await AuditApiAxiosParamCreator(configuration).auditRetentionGet(options);
+            return (axios: AxiosInstance = globalAxios, basePath: string = BASE_PATH) => {
+                const axiosRequestArgs :AxiosRequestConfig = {...localVarAxiosArgs.options, url: basePath + localVarAxiosArgs.url};
+                return axios.request(axiosRequestArgs);
+            };
+        },
+        /**
+         * Admin-only. A kind left out keeps its value. Each limit is 0 or 7 to 3650 days; 400 names the first value out of range, and nothing is saved then.
+         * @summary Set audit retention
+         * @param {AuditRetentionUpdate} body 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async auditRetentionPut(body: AuditRetentionUpdate, options?: AxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => Promise<AxiosResponse<AuditRetentionResponse>>> {
+            const localVarAxiosArgs = await AuditApiAxiosParamCreator(configuration).auditRetentionPut(body, options);
+            return (axios: AxiosInstance = globalAxios, basePath: string = BASE_PATH) => {
+                const axiosRequestArgs :AxiosRequestConfig = {...localVarAxiosArgs.options, url: basePath + localVarAxiosArgs.url};
+                return axios.request(axiosRequestArgs);
+            };
+        },
+        /**
+         * Admin-only. A kind left out keeps its value. Each limit is 0 or 7 to 3650 days; 400 names the first value out of range, and nothing is saved then.
+         * @summary Set audit retention
+         * @param {AuditRetentionUpdate} body 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async auditRetentionPut(body: AuditRetentionUpdate, options?: AxiosRequestConfig): Promise<AxiosResponse<AuditRetentionResponse>> {
+            return AuditApiFp(configuration).auditRetentionPut(body, options).then((request) => request(axios, basePath));
+        },
+        /**
          * Pro-compatible (`audits.py alarm`): newest first; `device` is an SQL LIKE pattern.
          * @summary Security alarm audit log
          * @param {number} [current] 
@@ -1359,6 +1502,27 @@ export class AuditApi extends BaseAPI {
      */
     public async auditRef(target: string, options?: AxiosRequestConfig) : Promise<AxiosResponse<AuditRefResponse>> {
         return AuditApiFp(this.configuration).auditRef(target, options).then((request) => request(this.axios, this.basePath));
+    }
+    /**
+     * Admin-only. Days each kind of audit log is kept (0 keeps every row) and the last purge (design-audit-retention.md).
+     * @summary Audit retention
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof AuditApi
+     */
+    public async auditRetentionGet(options?: AxiosRequestConfig) : Promise<AxiosResponse<AuditRetentionResponse>> {
+        return AuditApiFp(this.configuration).auditRetentionGet(options).then((request) => request(this.axios, this.basePath));
+    }
+    /**
+     * Admin-only. A kind left out keeps its value. Each limit is 0 or 7 to 3650 days; 400 names the first value out of range, and nothing is saved then.
+     * @summary Set audit retention
+     * @param {AuditRetentionUpdate} body 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof AuditApi
+     */
+    public async auditRetentionPut(body: AuditRetentionUpdate, options?: AxiosRequestConfig) : Promise<AxiosResponse<AuditRetentionResponse>> {
+        return AuditApiFp(this.configuration).auditRetentionPut(body, options).then((request) => request(this.axios, this.basePath));
     }
     /**
      * Pro-compatible (`audits.py alarm`): newest first; `device` is an SQL LIKE pattern.

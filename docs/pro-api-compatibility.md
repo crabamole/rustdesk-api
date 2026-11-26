@@ -175,6 +175,8 @@ Upstream clients log in by polling `GET /api/oidc/auth-query`; that login is not
 | POST | /api/peers/{id}/admission | admin-only: body `{"admission":"pending\|admitted\|rejected"}`; logged to the console log (iop 29-31); 404 for an unknown ID (rustdesk `docs/design-device-admission.md`) |
 | POST | /api/peers/{id}/admission-check | ours; admin-only: asks the admission webhook about a pending device now; `{"result": "admit\|reject\|pending\|<error>"}`; 404 unknown device, 503 no webhook, 409 not pending (`docs/admission-webhook.md`) |
 | GET | /api/admission/webhook | ours; admin-only: `{"enabled", "url", "public_key"}` of the admission webhook |
+| GET | /api/audit/retention | ours; admin-only: `{"limits", "defaults", "last_purge"}`, days each audit log kind is kept (0 keeps every row) |
+| PUT | /api/audit/retention | ours; admin-only: body with any of `conn`, `file`, `login`, `alarm`, `clipboard`, `console` (0 or 7-3650 days); kinds left out keep their value; 400 for a value out of range; logged to the console log (iop 32); answers like GET |
 | GET | /api/audits/login | admin-only login audit: one row per OIDC login that reached the callback, with its outcome; `user` (LIKE) and `outcome` filters, per audit-api-spec.md §9 |
 | GET | /api/viewers | admin-only paginated list of machines whose native client logged in through OIDC but never registered with hbbs; one row per machine and user, with the latest login address (`login_ip`) |
 | GET | /api/software/version/server | server version (web console footer) |

@@ -322,6 +322,8 @@ pub fn api_routes() -> (Vec<rocket::Route>, rocket_okapi::okapi::openapi3::OpenA
         peer_admission,
         peer_admission_check,
         admission_webhook_info,
+        audit_retention_get,
+        audit_retention_put,
         audits_file,
         audits_alarm,
         audits_clipboard,
@@ -952,6 +954,56 @@ async fn admission_webhook_info(webhook: &State<WebhookState>, _user: Authentica
         Some(w) => AdmissionWebhookInfo { device_admission: device_admission(), enabled: true, url: w.url().to_string(), public_key: w.public_key_b64() },
         None => AdmissionWebhookInfo { device_admission: device_admission(), enabled: false, url: String::new(), public_key: String::new() },
     })
+}
+
+/// Audit retention policy, its defaults and the last purge.
+#[derive(serde::Serialize, rocket_okapi::JsonSchema)]
+struct AuditRetentionResponse {
+    limits: utils::retention::AuditRetention,
+    defaults: utils::retention::AuditRetention,
+    last_purge: Option<utils::retention::AuditPurgeRun>,
+}
+
+async fn audit_retention_response(state: &ApiState) -> Result<Json<AuditRetentionResponse>, (Status, String)> {
+    let limits = state.audit_retention().await.ok_or((Status::InternalServerError, "cannot read the policy".to_string()))?;
+    let last_purge = state.audit_purge_last().await.ok_or((Status::InternalServerError, "cannot read the last purge".to_string()))?;
+    Ok(Json(AuditRetentionResponse { limits, defaults: utils::retention::AuditRetention::defaults(), last_purge }))
+}
+
+/// # Audit retention
+///
+/// Admin-only. Days each kind of audit log is kept (0 keeps every row) and the last purge
+/// (design-audit-retention.md).
+#[openapi(tag = "audit")]
+#[get("/api/audit/retention")]
+async fn audit_retention_get(state: &State<ApiState>, _user: AuthenticatedAdmin) -> Result<Json<AuditRetentionResponse>, (Status, String)> {
+    audit_retention_response(state).await
+}
+
+/// # Set audit retention
+///
+/// Admin-only. A kind left out keeps its value. Each limit is 0 or 7 to 3650 days; 400 names
+/// the first value out of range, and nothing is saved then.
+#[openapi(tag = "audit")]
+#[put("/api/audit/retention", format = "application/json", data = "<request>")]
+async fn audit_retention_put(
+    state: &State<ApiState>,
+    user: AuthenticatedAdmin,
+    request: Json<utils::retention::AuditRetentionUpdate>,
+) -> Result<Json<AuditRetentionResponse>, (Status, String)> {
+    let old = state.audit_retention().await.ok_or((Status::InternalServerError, "cannot read the policy".to_string()))?;
+    let new = old.apply(&request).map_err(|e| (Status::BadRequest, e))?;
+    state.set_audit_retention(&new).await.ok_or((Status::InternalServerError, "cannot save the policy".to_string()))?;
+    state
+        .log_console(
+            Some(&user.info.user_id),
+            utils::console_log::TYP_AUDIT,
+            utils::console_log::IOP_UPDATE_AUDIT_RETENTION,
+            serde_json::json!({ "old": old, "new": new }),
+        )
+        .await;
+    log::info!("{} set audit retention: {:?}", user.username, new);
+    audit_retention_response(state).await
 }
 
 /// Audit clipboard text that arrived on a device

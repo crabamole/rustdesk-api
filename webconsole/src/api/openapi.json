@@ -755,6 +755,88 @@
         ]
       }
     },
+    "/api/audit/retention": {
+      "get": {
+        "tags": [
+          "audit"
+        ],
+        "summary": "Audit retention",
+        "description": "Admin-only. Days each kind of audit log is kept (0 keeps every row) and the last purge (design-audit-retention.md).",
+        "operationId": "audit_retention_get",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditRetentionResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "authorization_admin": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "audit"
+        ],
+        "summary": "Set audit retention",
+        "description": "Admin-only. A kind left out keeps its value. Each limit is 0 or 7 to 3650 days; 400 names the first value out of range, and nothing is saved then.",
+        "operationId": "audit_retention_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuditRetentionUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditRetentionResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "authorization_admin": []
+          }
+        ]
+      }
+    },
     "/api/audits/file": {
       "get": {
         "tags": [
@@ -3676,6 +3758,136 @@
           },
           "public_key": {
             "type": "string"
+          }
+        }
+      },
+      "AuditRetentionResponse": {
+        "description": "Audit retention policy, its defaults and the last purge.",
+        "type": "object",
+        "required": [
+          "defaults",
+          "limits"
+        ],
+        "properties": {
+          "limits": {
+            "$ref": "#/components/schemas/AuditRetention"
+          },
+          "defaults": {
+            "$ref": "#/components/schemas/AuditRetention"
+          },
+          "last_purge": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AuditPurgeRun"
+              }
+            ],
+            "nullable": true
+          }
+        }
+      },
+      "AuditRetention": {
+        "description": "Days each kind is kept; 0 keeps every row. A kind missing in stored JSON takes its default.",
+        "type": "object",
+        "properties": {
+          "conn": {
+            "default": 365,
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0.0
+          },
+          "file": {
+            "default": 365,
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0.0
+          },
+          "login": {
+            "default": 365,
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0.0
+          },
+          "alarm": {
+            "default": 365,
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0.0
+          },
+          "clipboard": {
+            "default": 90,
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0.0
+          },
+          "console": {
+            "default": 730,
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0.0
+          }
+        }
+      },
+      "AuditPurgeRun": {
+        "description": "The last purge: unix seconds and rows deleted per kind key.",
+        "type": "object",
+        "required": [
+          "at",
+          "deleted"
+        ],
+        "properties": {
+          "at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "deleted": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            }
+          }
+        }
+      },
+      "AuditRetentionUpdate": {
+        "description": "`PUT /api/audit/retention` body; a kind left out keeps its value.",
+        "type": "object",
+        "properties": {
+          "conn": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0.0,
+            "nullable": true
+          },
+          "file": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0.0,
+            "nullable": true
+          },
+          "login": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0.0,
+            "nullable": true
+          },
+          "alarm": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0.0,
+            "nullable": true
+          },
+          "clipboard": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0.0,
+            "nullable": true
+          },
+          "console": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0.0,
+            "nullable": true
           }
         }
       },
