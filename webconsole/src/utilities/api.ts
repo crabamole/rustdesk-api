@@ -9,6 +9,7 @@ This website use:
 
 import { Configuration, SoftwareApi, UserApi, UserListResponse } from "@/api";
 import { GroupApi, Group, PeerApi, Peer, Admission, AdmissionWebhookInfo } from '@/api';
+import { AuditApi, AuditRetentionResponse, AuditRetentionUpdate } from '@/api';
 import { useUserStore } from "@/stores/sctgDeskStore";
 
 /**
@@ -99,4 +100,13 @@ export function askAdmissionWebhook(id: string): Promise<string> {
 /** Whether a webhook is set, its URL and its public key. */
 export function getAdmissionWebhook(): Promise<AdmissionWebhookInfo> {
     return new PeerApi(useUserStore().api_configuration).admissionWebhookInfo().then((r) => r.data);
+}
+
+/** Audit retention policy, defaults and last purge (design-audit-retention.md). */
+export function getAuditRetention(): Promise<AuditRetentionResponse> {
+    return new AuditApi(useUserStore().api_configuration).auditRetentionGet().then((r) => r.data);
+}
+
+export function setAuditRetention(update: AuditRetentionUpdate): Promise<AuditRetentionResponse> {
+    return new AuditApi(useUserStore().api_configuration).auditRetentionPut(update).then((r) => r.data);
 }
