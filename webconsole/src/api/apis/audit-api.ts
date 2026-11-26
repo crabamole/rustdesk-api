@@ -1076,15 +1076,6 @@ export const AuditApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async auditRetentionGet(options?: AxiosRequestConfig): Promise<AxiosResponse<AuditRetentionResponse>> {
-            return AuditApiFp(configuration).auditRetentionGet(options).then((request) => request(axios, basePath));
-        },
-        /**
-         * Admin-only. Days each kind of audit log is kept (0 keeps every row) and the last purge (design-audit-retention.md).
-         * @summary Audit retention
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
         async auditRetentionGet(options?: AxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => Promise<AxiosResponse<AuditRetentionResponse>>> {
             const localVarAxiosArgs = await AuditApiAxiosParamCreator(configuration).auditRetentionGet(options);
             return (axios: AxiosInstance = globalAxios, basePath: string = BASE_PATH) => {
@@ -1105,16 +1096,6 @@ export const AuditApiFp = function(configuration?: Configuration) {
                 const axiosRequestArgs :AxiosRequestConfig = {...localVarAxiosArgs.options, url: basePath + localVarAxiosArgs.url};
                 return axios.request(axiosRequestArgs);
             };
-        },
-        /**
-         * Admin-only. A kind left out keeps its value. Each limit is 0 or 7 to 3650 days; 400 names the first value out of range, and nothing is saved then.
-         * @summary Set audit retention
-         * @param {AuditRetentionUpdate} body 
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        async auditRetentionPut(body: AuditRetentionUpdate, options?: AxiosRequestConfig): Promise<AxiosResponse<AuditRetentionResponse>> {
-            return AuditApiFp(configuration).auditRetentionPut(body, options).then((request) => request(axios, basePath));
         },
         /**
          * Pro-compatible (`audits.py alarm`): newest first; `device` is an SQL LIKE pattern.
@@ -1318,6 +1299,25 @@ export const AuditApiFactory = function (configuration?: Configuration, basePath
          */
         async auditRef(target: string, options?: AxiosRequestConfig): Promise<AxiosResponse<AuditRefResponse>> {
             return AuditApiFp(configuration).auditRef(target, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * Admin-only. Days each kind of audit log is kept (0 keeps every row) and the last purge (design-audit-retention.md).
+         * @summary Audit retention
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async auditRetentionGet(options?: AxiosRequestConfig): Promise<AxiosResponse<AuditRetentionResponse>> {
+            return AuditApiFp(configuration).auditRetentionGet(options).then((request) => request(axios, basePath));
+        },
+        /**
+         * Admin-only. A kind left out keeps its value. Each limit is 0 or 7 to 3650 days; 400 names the first value out of range, and nothing is saved then.
+         * @summary Set audit retention
+         * @param {AuditRetentionUpdate} body 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async auditRetentionPut(body: AuditRetentionUpdate, options?: AxiosRequestConfig): Promise<AxiosResponse<AuditRetentionResponse>> {
+            return AuditApiFp(configuration).auditRetentionPut(body, options).then((request) => request(axios, basePath));
         },
         /**
          * Pro-compatible (`audits.py alarm`): newest first; `device` is an SQL LIKE pattern.
