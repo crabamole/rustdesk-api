@@ -529,9 +529,10 @@ value must be 7 to 3650. The defaults apply until an admin changes them.
 | `clipboard` | `audit_clipboard` | 90 |
 | `console` | `audit_console` | 730 |
 
-**Upgrade.** Migration 0021 rewrites the five audit tables once and locks them while it runs. On a
-large database, back up first and allow the api-server enough start time. The chart startup probe
-allows 60 checks, 5 s apart (5 minutes), and has no value to change. One minute after the first
+**Upgrade.** Migration 0021 rewrites the five audit tables once and locks them while it runs. Back
+up first. While it runs, the new api-server answers `/livez` but not `/readyz`, so it gets no
+traffic and is not restarted; audit writes and audit pages on running replicas wait for the
+lock. One minute after the first
 start, the default policy deletes conn, file, login and alarm rows older than 365 days, clipboard
 rows older than 90 days and console rows older than 730 days. To keep every row, insert this
 before the upgrade:
