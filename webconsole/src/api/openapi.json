@@ -734,7 +734,7 @@
           "peer"
         ],
         "summary": "Admission webhook settings",
-        "description": "Admin-only. Whether a webhook is set, its URL and the public key receivers verify with.",
+        "description": "Admin-only. Whether device admission is on, whether a webhook is set, its URL and the public key receivers verify with.",
         "operationId": "admission_webhook_info",
         "responses": {
           "200": {
@@ -3889,7 +3889,8 @@
             "minimum": 0.0,
             "nullable": true
           }
-        }
+        },
+        "additionalProperties": false
       },
       "AuditPage_for_AuditFileLog": {
         "type": "object",
