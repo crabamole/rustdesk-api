@@ -1991,7 +1991,7 @@ impl Database {
             "UPDATE audit_conn SET end_time = to_char(NOW(), 'YYYY-MM-DD HH24:MI:SS.MS') \
              WHERE remote = $1 AND end_time IS NULL AND info::jsonb->>'uuid' = $2 \
              AND NOT ((info::jsonb->>'conn_id')::bigint = ANY($3)) \
-             AND created_at::timestamptz < NOW() - make_interval(secs => $4)",
+             AND created_at < NOW() - make_interval(secs => $4)",
         )
         .bind(id.as_bytes())
         .bind(uuid)
@@ -2798,7 +2798,7 @@ impl Database {
 
     /// Admin read API (audit-api-spec.md §9): newest first, `created_at` filters at/after (UTC).
     pub async fn list_audit_conns(&self, q: &utils::AuditQuery) -> Option<(i64, Vec<utils::AuditConnLog>)> {
-        const WHERE: &str = "WHERE ($1::text IS NULL OR a.created_at::timestamptz >= ($1::timestamp AT TIME ZONE 'UTC')) \
+        const WHERE: &str = "WHERE ($1::text IS NULL OR a.created_at >= ($1::timestamp AT TIME ZONE 'UTC')) \
              AND ($2::text IS NULL OR convert_from(a.remote, 'UTF8') LIKE $2) \
              AND ($3::smallint IS NULL OR a.type = $3)";
 
@@ -2818,11 +2818,11 @@ impl Database {
                i->>'peer_hostname' AS peer_hostname, i->>'peer_os' AS peer_os, i->>'peer_login_ip' AS peer_login_ip, u.name AS user_name, \
                i->>'ip' AS ip, a.type, (i->>'primary_auth')::int AS primary_auth, (i->>'two_factor')::int AS two_factor, \
                i->>'session_id' AS session_id, (i->>'conn_id')::bigint AS conn_id, \
-               extract(epoch FROM a.created_at::timestamptz)::bigint AS created_at, \
+               extract(epoch FROM a.created_at)::bigint AS created_at, \
                extract(epoch FROM a.end_time::timestamptz)::bigint AS end_time, a.note, a.disconnect_at IS NOT NULL AS disconnect_requested \
              FROM audit_conn a CROSS JOIN LATERAL (SELECT a.info::jsonb AS i) j \
              LEFT JOIN \"user\" u ON u.guid = a.\"user\" {WHERE} \
-             ORDER BY a.created_at::timestamptz DESC LIMIT $4 OFFSET $5"
+             ORDER BY a.created_at DESC LIMIT $4 OFFSET $5"
         ))
         .bind(&q.created_at)
         .bind(&q.pattern)
@@ -2859,7 +2859,7 @@ impl Database {
     /// Admin read API (audit-api-spec.md §9): console rows, newest first; `pattern` matches the operator name.
     pub async fn list_audit_consoles(&self, q: &utils::AuditQuery) -> Option<(i64, Vec<utils::AuditConsoleLog>)> {
         const FROM: &str = "FROM audit_console c LEFT JOIN \"user\" u ON u.guid = c.operator \
-             WHERE ($1::text IS NULL OR c.created_at::timestamptz >= ($1::timestamp AT TIME ZONE 'UTC')) \
+             WHERE ($1::text IS NULL OR c.created_at >= ($1::timestamp AT TIME ZONE 'UTC')) \
              AND ($2::text IS NULL OR (CASE WHEN c.operator IS NULL THEN 'CLI' ELSE COALESCE(u.name, '(deleted user)') END) LIKE $2)";
         let total: i64 = sqlx::query_scalar(&format!("SELECT count(*) {FROM}"))
             .bind(&q.created_at)
@@ -2870,8 +2870,8 @@ impl Database {
             .ok()?;
         let rows: Vec<(Vec<u8>, i16, i16, Option<String>, String, i64)> = sqlx::query_as(&format!(
             "SELECT c.guid, c.type, c.iop, CASE WHEN c.operator IS NULL THEN 'CLI' ELSE COALESCE(u.name, '(deleted user)') END, c.info, \
-               extract(epoch FROM c.created_at::timestamptz)::bigint {FROM} \
-             ORDER BY c.created_at::timestamptz DESC, c.guid LIMIT $3 OFFSET $4"
+               extract(epoch FROM c.created_at)::bigint {FROM} \
+             ORDER BY c.created_at DESC, c.guid LIMIT $3 OFFSET $4"
         ))
         .bind(&q.created_at)
         .bind(&q.pattern)
@@ -2902,7 +2902,7 @@ impl Database {
     /// unauthenticated); casting that string to jsonb in SQL would 500 every page. Parsing
     /// happens in Rust instead, in `audit_file_log_from_row`.
     pub async fn list_audit_files(&self, q: &utils::AuditQuery) -> Option<(i64, Vec<utils::AuditFileLog>)> {
-        const WHERE: &str = "WHERE ($1::text IS NULL OR a.created_at::timestamptz >= ($1::timestamp AT TIME ZONE 'UTC')) \
+        const WHERE: &str = "WHERE ($1::text IS NULL OR a.created_at >= ($1::timestamp AT TIME ZONE 'UTC')) \
              AND ($2::text IS NULL OR convert_from(a.remote, 'UTF8') LIKE $2)";
 
         let total: i64 = sqlx::query_scalar(&format!("SELECT count(*) FROM audit_file a {WHERE}"))
@@ -2916,11 +2916,11 @@ impl Database {
         let rows = sqlx::query(&format!(
             "SELECT a.guid, convert_from(a.remote, 'UTF8') AS remote, convert_from(a.local, 'UTF8') AS peer_id, \
                u.name AS user_name, a.type, a.path, a.is_file, \
-               extract(epoch FROM a.created_at::timestamptz)::bigint AS created_at, \
+               extract(epoch FROM a.created_at)::bigint AS created_at, \
                j.i->'info' AS raw_info \
              FROM audit_file a CROSS JOIN LATERAL (SELECT a.info::jsonb AS i) j \
              LEFT JOIN \"user\" u ON u.guid = a.\"user\" {WHERE} \
-             ORDER BY a.created_at::timestamptz DESC LIMIT $3 OFFSET $4"
+             ORDER BY a.created_at DESC LIMIT $3 OFFSET $4"
         ))
         .bind(&q.created_at)
         .bind(&q.pattern)
@@ -2941,7 +2941,7 @@ impl Database {
     /// Admin read API (audit-api-spec.md §15): clipboard text arrivals; `info.info` is read as
     /// plain jsonb for the reason given at `list_audit_files`.
     pub async fn list_audit_clipboards(&self, q: &utils::AuditQuery) -> Option<(i64, Vec<utils::AuditClipboardLog>)> {
-        const WHERE: &str = "WHERE ($1::text IS NULL OR a.created_at::timestamptz >= ($1::timestamp AT TIME ZONE 'UTC')) \
+        const WHERE: &str = "WHERE ($1::text IS NULL OR a.created_at >= ($1::timestamp AT TIME ZONE 'UTC')) \
              AND ($2::text IS NULL OR convert_from(a.remote, 'UTF8') LIKE $2)";
 
         let total: i64 = sqlx::query_scalar(&format!("SELECT count(*) FROM audit_clipboard a {WHERE}"))
@@ -2955,11 +2955,11 @@ impl Database {
         let rows = sqlx::query(&format!(
             "SELECT a.guid, convert_from(a.remote, 'UTF8') AS remote, convert_from(a.local, 'UTF8') AS peer_id, \
                u.name AS user_name, a.type, a.format, a.size, \
-               extract(epoch FROM a.created_at::timestamptz)::bigint AS created_at, \
+               extract(epoch FROM a.created_at)::bigint AS created_at, \
                j.i->'info' AS raw_info \
              FROM audit_clipboard a CROSS JOIN LATERAL (SELECT a.info::jsonb AS i) j \
              LEFT JOIN \"user\" u ON u.guid = a.\"user\" {WHERE} \
-             ORDER BY a.created_at::timestamptz DESC LIMIT $3 OFFSET $4"
+             ORDER BY a.created_at DESC LIMIT $3 OFFSET $4"
         ))
         .bind(&q.created_at)
         .bind(&q.pattern)
@@ -2982,7 +2982,7 @@ impl Database {
     /// Same reasoning as `list_audit_files`: `info.info` is read as plain jsonb and parsed in
     /// Rust (`audit_alarm_log_from_row`), never cast from text in SQL.
     pub async fn list_audit_alarms(&self, q: &utils::AuditQuery) -> Option<(i64, Vec<utils::AuditAlarmLog>)> {
-        const WHERE: &str = "WHERE ($1::text IS NULL OR a.created_at::timestamptz >= ($1::timestamp AT TIME ZONE 'UTC')) \
+        const WHERE: &str = "WHERE ($1::text IS NULL OR a.created_at >= ($1::timestamp AT TIME ZONE 'UTC')) \
              AND ($2::text IS NULL OR convert_from(a.device, 'UTF8') LIKE $2)";
 
         let total: i64 = sqlx::query_scalar(&format!("SELECT count(*) FROM audit_alarm a {WHERE}"))
@@ -2996,10 +2996,10 @@ impl Database {
         let rows = sqlx::query(&format!(
             "SELECT a.guid, a.type, convert_from(a.device, 'UTF8') AS device, u.name AS user_name, \
                j.i->'info' AS raw_info, \
-               extract(epoch FROM a.created_at::timestamptz)::bigint AS created_at \
+               extract(epoch FROM a.created_at)::bigint AS created_at \
              FROM audit_alarm a CROSS JOIN LATERAL (SELECT a.info::jsonb AS i) j \
              LEFT JOIN \"user\" u ON u.guid = a.\"user\" {WHERE} \
-             ORDER BY a.created_at::timestamptz DESC LIMIT $3 OFFSET $4"
+             ORDER BY a.created_at DESC LIMIT $3 OFFSET $4"
         ))
         .bind(&q.created_at)
         .bind(&q.pattern)
@@ -3221,6 +3221,20 @@ mod tests {
         db
     }
 
+    #[tokio::test]
+    async fn audit_created_at_columns_are_timestamptz() {
+        let db = test_db().await;
+        let types: Vec<(String, String)> = sqlx::query_as(
+            "SELECT table_name::text, data_type::text FROM information_schema.columns \
+             WHERE column_name = 'created_at' AND table_name IN \
+             ('audit_conn','audit_file','audit_alarm','audit_console','audit_clipboard','audit_login') ORDER BY 1")
+            .fetch_all(&db.pool).await.unwrap();
+        assert_eq!(types.len(), 6);
+        for (table, ty) in types {
+            assert_eq!(ty, "timestamp with time zone", "{table}");
+        }
+    }
+
     macro_rules! db_test {
         ($name:ident, |$db:ident| $body:block) => {
             #[tokio::test]
@@ -3280,7 +3294,7 @@ mod tests {
                 .fetch_all(&first.pool)
                 .await
                 .unwrap();
-        assert_eq!(applied, (1..=20).map(|v| (v, true)).collect::<Vec<_>>());
+        assert_eq!(applied, (1..=21).map(|v| (v, true)).collect::<Vec<_>>());
         first.pool.close().await;
 
         // Second start on the same database must not fail or duplicate rows.
