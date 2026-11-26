@@ -4,6 +4,7 @@ pub const TYP_USER: i16 = 1;
 pub const TYP_DEVICE: i16 = 2;
 pub const TYP_ADDRESS_BOOK: i16 = 3;
 pub const TYP_POLICY: i16 = 4;
+pub const TYP_AUDIT: i16 = 5;
 
 pub const IOP_ADD_GROUP: i16 = 1;
 pub const IOP_ADD_USER: i16 = 2;
@@ -28,6 +29,7 @@ pub const IOP_DEVICE_KEY_CHANGED: i16 = 28;
 pub const IOP_ADMIT_DEVICE: i16 = 29;
 pub const IOP_REJECT_DEVICE: i16 = 30;
 pub const IOP_SET_DEVICE_PENDING: i16 = 31;
+pub const IOP_UPDATE_AUDIT_RETENTION: i16 = 32;
 
 /// The console log `iop` of a change to admission state `a`.
 pub fn iop_for_admission(a: crate::Admission) -> i16 {

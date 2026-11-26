@@ -21,6 +21,7 @@ pub mod types;
 pub mod get_host;
 pub mod console_log;
 pub mod policy;
+pub mod retention;
 
 pub use tokens::Token;
 pub use bearer::{BearerAuthToken, CookieAuthToken, MixedAuthToken, IntoToken};
