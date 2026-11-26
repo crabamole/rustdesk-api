@@ -26,7 +26,7 @@ pub mod testing;
 
 pub use utils::{UserId, SessionId};
 
-pub use state::{ApiState, AuditNoteError, OIDC_LOGIN_TTL_SECS, OIDC_RESULT_TTL_SECS};
+pub use state::{ApiState, AuditPurger, AuditNoteError, OIDC_LOGIN_TTL_SECS, OIDC_RESULT_TTL_SECS};
 pub use bearer::{AuthenticatedUser, AuthenticatedAdmin};
 
 pub mod types;

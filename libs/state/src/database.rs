@@ -126,6 +126,69 @@ async fn execute_async_commit<'q>(
     Ok(res)
 }
 
+/// Advisory lock key of the audit purge: only one replica purges at a time.
+pub(crate) const AUDIT_PURGE_LOCK: i64 = 0x6175_6469_745f_7072; // "audit_pr"
+const AUDIT_PURGE_BATCH: i64 = 10_000;
+
+impl Database {
+    #[cfg(test)]
+    pub(crate) fn pool_for_test(&self) -> &PgPool {
+        &self.pool
+    }
+
+    /// `None`: database error; `Some(None)`: no row for `key`.
+    pub async fn get_setting(&self, key: &str) -> Option<Option<String>> {
+        sqlx::query_scalar("SELECT value FROM settings WHERE key = $1")
+            .bind(key).fetch_optional(&self.pool).await
+            .map_err(|e| log::error!("get_setting {key} error: {e:?}")).ok()
+    }
+
+    pub async fn put_setting(&self, key: &str, value: &str) -> Option<()> {
+        sqlx::query("INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value")
+            .bind(key).bind(value).execute(&self.pool).await
+            .map(|_| ()).map_err(|e| log::error!("put_setting {key} error: {e:?}")).ok()
+    }
+
+    /// Deletes (or with `dry_run` counts) rows older than each limit above 0, in batches.
+    /// `Ok(None)`: another replica holds the purge lock.
+    pub async fn purge_audit(&self, limits: &[(utils::retention::AuditKind, u32)], dry_run: bool)
+        -> Result<Option<Vec<(utils::retention::AuditKind, u64)>>, sqlx::Error> {
+        let mut conn = self.pool.acquire().await?;
+        let locked: bool = sqlx::query_scalar("SELECT pg_try_advisory_lock($1)").bind(AUDIT_PURGE_LOCK).fetch_one(&mut *conn).await?;
+        if !locked {
+            return Ok(None);
+        }
+        let result: Result<Vec<(utils::retention::AuditKind, u64)>, sqlx::Error> = async {
+            let mut out = Vec::new();
+            for &(kind, days) in limits.iter().filter(|(_, d)| *d > 0) {
+                let t = kind.table();
+                let n = if dry_run {
+                    sqlx::query_scalar::<_, i64>(&format!("SELECT COUNT(*) FROM {t} WHERE created_at < now() - make_interval(days => $1)"))
+                        .bind(days as i32).fetch_one(&mut *conn).await? as u64
+                } else {
+                    let mut total = 0u64;
+                    loop {
+                        let n = sqlx::query(&format!(
+                            "DELETE FROM {t} WHERE ctid IN (SELECT ctid FROM {t} WHERE created_at < now() - make_interval(days => $1) LIMIT $2)"))
+                            .bind(days as i32).bind(AUDIT_PURGE_BATCH).execute(&mut *conn).await?.rows_affected();
+                        total += n;
+                        if n < AUDIT_PURGE_BATCH as u64 { break; }
+                    }
+                    total
+                };
+                out.push((kind, n));
+            }
+            Ok(out)
+        }.await;
+        // Unlock on every path: the connection goes back to the pool and would keep the lock.
+        if let Err(e) = sqlx::query("SELECT pg_advisory_unlock($1)").bind(AUDIT_PURGE_LOCK).execute(&mut *conn).await {
+            log::error!("audit purge unlock error: {e:?}");
+            let _ = conn.detach().close().await;
+        }
+        result.map(Some)
+    }
+}
+
 impl Database {
     /// One attempt: connect and apply migrations.
     pub async fn new(url: &str) -> Result<Self, DbError> {

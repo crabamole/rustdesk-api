@@ -989,6 +989,35 @@ impl ApiState {
         }
     }
 
+    /// The stored policy, defaults for what is not stored (design-audit-retention.md §2).
+    pub async fn audit_retention(&self) -> Option<utils::retention::AuditRetention> {
+        Some(match self.db.get_setting("audit_retention").await? {
+            Some(v) => serde_json::from_str(&v).unwrap_or_else(|e| {
+                log::error!("audit_retention setting unreadable, defaults apply: {e}");
+                utils::retention::AuditRetention::defaults()
+            }),
+            None => utils::retention::AuditRetention::defaults(),
+        })
+    }
+
+    pub async fn set_audit_retention(&self, r: &utils::retention::AuditRetention) -> Option<()> {
+        self.db.put_setting("audit_retention", &serde_json::to_string(r).ok()?).await
+    }
+
+    pub async fn audit_purge_last(&self) -> Option<Option<utils::retention::AuditPurgeRun>> {
+        Some(self.db.get_setting("audit_retention_last").await?.and_then(|v| serde_json::from_str(&v).ok()))
+    }
+
+    /// One purge run (design-audit-retention.md §3); `Ok(None)` when another replica purges.
+    pub async fn purge_audit_logs(&self, dry_run: bool) -> Result<Option<Vec<(utils::retention::AuditKind, u64)>>, String> {
+        self.audit_purger().run(dry_run).await
+    }
+
+    /// A handle the hourly task owns (`ApiState` is not `Clone`).
+    pub fn audit_purger(&self) -> AuditPurger {
+        AuditPurger { db: self.db.clone() }
+    }
+
     pub async fn list_audit_consoles(&self, q: &utils::AuditQuery) -> Option<(i64, Vec<utils::AuditConsoleLog>)> {
         self.db.list_audit_consoles(q).await
     }
@@ -1003,6 +1032,34 @@ impl ApiState {
 
     pub async fn list_audit_alarms(&self, q: &utils::AuditQuery) -> Option<(i64, Vec<utils::AuditAlarmLog>)> {
         self.db.list_audit_alarms(q).await
+    }
+}
+
+#[derive(Clone)]
+pub struct AuditPurger {
+    db: Database,
+}
+
+impl AuditPurger {
+    pub async fn run(&self, dry_run: bool) -> Result<Option<Vec<(utils::retention::AuditKind, u64)>>, String> {
+        let r = match self.db.get_setting("audit_retention").await.ok_or("cannot read the retention policy")? {
+            Some(v) => serde_json::from_str(&v).unwrap_or_default(),
+            None => utils::retention::AuditRetention::defaults(),
+        };
+        let limits: Vec<_> = utils::retention::AuditKind::ALL.iter().map(|&k| (k, r.days(k))).collect();
+        let Some(counts) = self.db.purge_audit(&limits, dry_run).await.map_err(|e| format!("audit purge: {e}"))? else {
+            return Ok(None);
+        };
+        if !dry_run {
+            let run = utils::retention::AuditPurgeRun {
+                at: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0),
+                deleted: counts.iter().map(|(k, n)| (k.key().to_string(), *n)).collect(),
+            };
+            if let Ok(v) = serde_json::to_string(&run) {
+                self.db.put_setting("audit_retention_last", &v).await;
+            }
+        }
+        Ok(Some(counts))
     }
 }
 
@@ -2472,5 +2529,53 @@ mod tests {
         state.set_device_admission("adm2", Admission::Rejected, "cli").await;
         state.reset_device_key("adm2").await;
         assert_eq!(state.device_admission("adm2", "dXVpZA==").await, Some(Admission::Rejected));
+    }
+
+    #[tokio::test]
+    async fn audit_retention_defaults_then_stored_value() {
+        let state = test_state().await;
+        assert_eq!(state.audit_retention().await.unwrap(), utils::retention::AuditRetention::defaults());
+        let r = utils::retention::AuditRetention { clipboard: 30, ..Default::default() };
+        state.set_audit_retention(&r).await.unwrap();
+        assert_eq!(state.audit_retention().await.unwrap(), r);
+    }
+
+    #[tokio::test]
+    async fn purge_deletes_rows_older_than_the_limit_only() {
+        let state = test_state().await;
+        let pool = state.db.pool_for_test();
+        for age in ["100 days", "1 day"] {
+            sqlx::query(&format!("INSERT INTO audit_clipboard (guid, remote, type, format, size, info, created_at) \
+                 VALUES (gen_random_uuid()::text::bytea, 'd'::bytea, 0, 'text', 1, '{{}}', now() - interval '{age}')"))
+                .execute(pool).await.unwrap();
+            sqlx::query(&format!("INSERT INTO audit_console (guid, type, operator, iop, info, created_at) \
+                 VALUES (gen_random_uuid()::text::bytea, 0, 'o'::bytea, 1, '{{}}', now() - interval '{age}')"))
+                .execute(pool).await.unwrap();
+        }
+        state.set_audit_retention(&utils::retention::AuditRetention { clipboard: 30, console: 0, ..Default::default() }).await.unwrap();
+
+        let dry = state.purge_audit_logs(true).await.unwrap().unwrap();
+        assert!(dry.contains(&(utils::retention::AuditKind::Clipboard, 1)));
+        let count = |t: &'static str| async move {
+            sqlx::query_scalar::<_, i64>(&format!("SELECT COUNT(*) FROM {t}")).fetch_one(pool).await.unwrap()
+        };
+        assert_eq!(count("audit_clipboard").await, 2, "dry run deletes nothing");
+
+        let run = state.purge_audit_logs(false).await.unwrap().unwrap();
+        assert!(run.contains(&(utils::retention::AuditKind::Clipboard, 1)));
+        assert_eq!(count("audit_clipboard").await, 1);
+        assert_eq!(count("audit_console").await, 2, "0 keeps every row");
+        let last = state.audit_purge_last().await.unwrap().unwrap();
+        assert_eq!(last.deleted.get("clipboard"), Some(&1));
+    }
+
+    #[tokio::test]
+    async fn purge_skips_while_another_replica_holds_the_lock() {
+        let state = test_state().await;
+        let mut other = state.db.pool_for_test().acquire().await.unwrap();
+        sqlx::query("SELECT pg_advisory_lock($1)").bind(crate::database::AUDIT_PURGE_LOCK).execute(&mut *other).await.unwrap();
+        assert_eq!(state.purge_audit_logs(false).await.unwrap(), None);
+        sqlx::query("SELECT pg_advisory_unlock($1)").bind(crate::database::AUDIT_PURGE_LOCK).execute(&mut *other).await.unwrap();
+        assert!(state.purge_audit_logs(false).await.unwrap().is_some());
     }
 }
