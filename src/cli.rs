@@ -34,6 +34,9 @@ pub enum Command {
     /// Manage registered devices (needs DATABASE_URL)
     #[command(subcommand)]
     Peer(PeerCommand),
+    /// Audit log retention (needs DATABASE_URL)
+    #[command(subcommand)]
+    Audit(AuditCommand),
     /// Device admission webhook key (design-device-admission.md §5)
     #[command(subcommand)]
     Admission(AdmissionCommand),
@@ -200,6 +203,24 @@ pub enum PeerCommand {
 }
 
 /// Runs a `peer` subcommand and returns the message to print.
+#[derive(Subcommand, Debug)]
+pub enum AuditCommand {
+    /// Delete audit rows older than the retention policy now
+    Purge {
+        /// Print how many rows each kind would lose; delete nothing
+        #[arg(long)]
+        dry_run: bool,
+    },
+}
+
+pub async fn run_audit(cmd: &AuditCommand, db_url: &str) -> Result<String, String> {
+    let state = ApiState::new_with_db(db_url).await;
+    let AuditCommand::Purge { dry_run } = cmd;
+    let counts = state.purge_audit_logs(*dry_run).await?.ok_or("another api-server is purging now; try again later")?;
+    let verb = if *dry_run { "would be deleted" } else { "deleted" };
+    Ok(counts.iter().map(|(k, n)| format!("{}: {n} rows {verb}", k.key())).collect::<Vec<_>>().join("\n"))
+}
+
 pub async fn run_peer(cmd: &PeerCommand, db_url: &str) -> Result<String, String> {
     let state = ApiState::new_with_db(db_url).await;
     let (id, admission) = match cmd {
@@ -443,5 +464,22 @@ issuer = "https://idp.example.com"
         assert_eq!(rows.iter().filter(|r| r.iop == utils::console_log::IOP_REJECT_DEVICE).count(), 1);
         let err = run_peer(&PeerCommand::Admit { id: "nobody".to_string() }, &db_url).await.unwrap_err();
         assert_eq!(err, "no device nobody");
+    }
+
+    #[test]
+    fn audit_purge_parses() {
+        assert!(matches!(Cli::try_parse_from(["rustdesk-api", "audit", "purge"]).unwrap().command,
+            Command::Audit(AuditCommand::Purge { dry_run: false })));
+        assert!(matches!(Cli::try_parse_from(["rustdesk-api", "audit", "purge", "--dry-run"]).unwrap().command,
+            Command::Audit(AuditCommand::Purge { dry_run: true })));
+    }
+
+    #[tokio::test]
+    async fn audit_purge_dry_run_prints_every_kind_with_a_limit() {
+        let url = state::testing::fresh_database_url().await;
+        let out = run_audit(&AuditCommand::Purge { dry_run: true }, &url).await.unwrap();
+        for k in ["conn", "file", "login", "alarm", "clipboard", "console"] {
+            assert!(out.contains(&format!("{k}: 0 rows would be deleted")), "{out}");
+        }
     }
 }

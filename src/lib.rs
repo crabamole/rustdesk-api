@@ -404,6 +404,7 @@ fn spawn_admission_check(state: &ApiState, webhook: &WebhookState, id: &str) {
 
 pub async fn build_rocket_with_db(figment: Figment, db_path: &str) -> Rocket<Build> {
     let state = ApiState::new_with_db(db_path).await;
+    let purger = state.audit_purger();
     let public_url = figment.extract_inner::<String>("public_url").ok().and_then(|v| parse_public_url(&v).ok());
 
     // SIGTERM is handled by `Drain`, which stops Rocket once proxies have moved on.
@@ -439,6 +440,21 @@ pub async fn build_rocket_with_db(figment: Figment, db_path: &str) -> Rocket<Bui
             Err(r)
         })),
     };
+
+    let rocket = rocket.attach(rocket::fairing::AdHoc::on_liftoff("audit purge", move |_| Box::pin(async move {
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+            let mut tick = tokio::time::interval(std::time::Duration::from_secs(3600));
+            loop {
+                tick.tick().await;
+                match purger.run(false).await {
+                    Ok(Some(counts)) => log::info!("audit purge: {}", counts.iter().map(|(k, n)| format!("{} {n}", k.key())).collect::<Vec<_>>().join(", ")),
+                    Ok(None) => log::debug!("audit purge: another replica holds the lock"),
+                    Err(e) => log::error!("{e}"),
+                }
+            }
+        });
+    })));
 
     #[cfg(feature = "ui")]
     {
