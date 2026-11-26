@@ -11,7 +11,7 @@
                     <span class="block text-xs text-slate-500">Default {{ defaults[k.key] }}</span>
                 </label>
             </div>
-            <button @click="save" data-testid="retention-save" class="mt-3 rounded-md bg-slate-600 px-4 py-2 text-white">Save</button>
+            <button @click="save" :disabled="!loaded" data-testid="retention-save" class="mt-3 rounded-md bg-slate-600 px-4 py-2 text-white disabled:opacity-50">Save</button>
             <p class="mt-2 text-xs text-slate-500" data-testid="retention-last">{{ lastText }}</p>
         </div>
     </section>
@@ -28,6 +28,7 @@ const KINDS: { key: keyof AuditRetention; label: string }[] = [
 const limits = ref<AuditRetention>({ conn: 0, file: 0, login: 0, alarm: 0, clipboard: 0, console: 0 });
 const defaults = ref<AuditRetention>({ ...limits.value });
 const last = ref<AuditPurgeRun | null>(null);
+const loaded = ref(false);
 
 const lastText = computed(() => {
     if (!last.value) return 'No purge yet.';
@@ -39,9 +40,14 @@ function show(r: AuditRetentionResponse): void {
     limits.value = { ...r.limits };
     defaults.value = r.defaults;
     last.value = r.last_purge ?? null;
+    loaded.value = true;
 }
 
 function save(): void {
+    if (!KINDS.every((k) => Number.isInteger(limits.value[k.key]))) {
+        window.alert('Retention not saved: every field needs a whole number of days.');
+        return;
+    }
     setAuditRetention(limits.value)
         .then((r) => { show(r); window.alert('Retention saved.'); })
         .catch((error) => window.alert(`Retention not saved: ${error?.response?.data ?? error?.response?.status ?? error}`));
