@@ -14,7 +14,7 @@ This website use:
               <div class="w-full px-4">
                 <input v-model="list.q.value" type="search" placeholder="Search ID or hostname"
                   class="mb-3 block w-full max-w-sm rounded-md border border-gray-300 p-2 text-sm" />
-                <select v-model="filter" data-testid="device-admission-filter"
+                <select v-if="webhook.device_admission" v-model="filter" data-testid="device-admission-filter"
                   class="mb-3 block w-full max-w-sm rounded-md border border-gray-300 p-2 text-sm">
                   <option :value="undefined">All devices</option>
                   <option :value="0">Pending</option>
@@ -31,7 +31,7 @@ This website use:
                         <th class="px-3 py-2 font-semibold">ID</th>
                         <th class="px-3 py-2 font-semibold">Hostname</th>
                         <th class="px-3 py-2 font-semibold">Status</th>
-                        <th class="px-3 py-2 font-semibold">Admission</th>
+                        <th v-if="webhook.device_admission" class="px-3 py-2 font-semibold">Admission</th>
                         <th class="px-3 py-2 font-semibold">Desktop user</th>
                         <th class="px-3 py-2 font-semibold">OS</th>
                         <th class="px-3 py-2 font-semibold">IP</th>
@@ -48,7 +48,7 @@ This website use:
                           </span>
                           <div v-if="!online(peer) && peer.last_online" class="text-xs text-slate-500">Last seen {{ shortTime(peer.last_online) }}</div>
                         </td>
-                        <td data-testid="device-admission" class="px-3 py-2">
+                        <td v-if="webhook.device_admission" data-testid="device-admission" class="px-3 py-2">
                           <span :class="['rounded-full px-2 py-0.5 text-xs', admissionClass[peer.admission]]">{{ peer.admission }}</span>
                           <div v-if="peer.admission_webhook_result" data-testid="device-webhook-result" class="max-w-200-px truncate text-xs text-slate-500" :title="peer.admission_webhook_result">
                             Webhook: {{ peer.admission_webhook_result }}<template v-if="peer.admission_webhook_at">, {{ shortTime(peer.admission_webhook_at) }}</template>
@@ -62,11 +62,13 @@ This website use:
                             class="rounded-md border border-slate-300 px-3 py-1 hover:bg-slate-100 dark:hover:bg-dark-3">Actions ▾</button>
                           <div v-if="menu === peer.guid" @click="menu = ''"
                             class="absolute right-3 z-10 mt-1 w-44 rounded-lg border border-slate-300 bg-white py-1 text-left shadow-lg dark:bg-dark-2">
+                            <template v-if="webhook.device_admission">
                             <button v-for="a in admissions.filter((x) => x.state !== peer.admission)" :key="a.state" @click="admit(peer.id, a.state)" :data-testid="a.testid"
                               class="block w-full px-4 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-dark-3">{{ a.label }}</button>
                             <button v-if="webhook.enabled && peer.admission === Admission.Pending" @click="askWebhook(peer.id)" data-testid="device-ask-webhook"
                               class="block w-full px-4 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-dark-3">Ask webhook</button>
                             <hr class="my-1 border-slate-200" />
+                            </template>
                             <button @click="resetKey(peer.id)" data-testid="device-reset-key"
                               class="block w-full px-4 py-1.5 text-left text-red-700 hover:bg-slate-100 dark:hover:bg-dark-3">Reset key…</button>
                           </div>
@@ -88,7 +90,7 @@ import ClipboardButton from './ClipboardButton.vue';
 import ListPager from './ListPager.vue';
 import { askAdmissionWebhook, getAdmissionWebhook, listPeers, resetPeerKey, setPeerAdmission } from '@/utilities/api';
 import { usePagedList } from '@/utilities/paged';
-import { Admission } from '@/api';
+import { Admission, AdmissionWebhookInfo } from '@/api';
 
 const filter = ref<number | undefined>(undefined);
 const list = usePagedList((current, pageSize, q) => listPeers(current, pageSize, q, filter.value));
@@ -121,7 +123,7 @@ function shortTime(value: string): string {
     return Number.isNaN(t) ? value : new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
-const webhook = ref({ enabled: false, url: '', public_key: '' });
+const webhook = ref<AdmissionWebhookInfo>({ device_admission: false, enabled: false, url: '', public_key: '' });
 
 watch(filter, () => list.load(1));
 

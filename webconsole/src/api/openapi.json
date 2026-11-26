@@ -3658,11 +3658,16 @@
         "description": "Admission webhook settings.",
         "type": "object",
         "required": [
+          "device_admission",
           "enabled",
           "public_key",
           "url"
         ],
         "properties": {
+          "device_admission": {
+            "description": "`DEVICE_ADMISSION=Y`: only admitted devices can be controlled.",
+            "type": "boolean"
+          },
           "enabled": {
             "type": "boolean"
           },

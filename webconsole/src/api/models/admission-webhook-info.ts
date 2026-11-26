@@ -21,6 +21,14 @@
 export interface AdmissionWebhookInfo {
 
     /**
+     * `DEVICE_ADMISSION=Y`: only admitted devices can be controlled.
+     *
+     * @type {boolean}
+     * @memberof AdmissionWebhookInfo
+     */
+    device_admission: boolean;
+
+    /**
      * @type {boolean}
      * @memberof AdmissionWebhookInfo
      */

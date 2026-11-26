@@ -8,7 +8,7 @@ This website use:
 */
 
 import { Configuration, SoftwareApi, UserApi, UserListResponse } from "@/api";
-import { GroupApi, Group, PeerApi, Peer, Admission } from '@/api';
+import { GroupApi, Group, PeerApi, Peer, Admission, AdmissionWebhookInfo } from '@/api';
 import { useUserStore } from "@/stores/sctgDeskStore";
 
 /**
@@ -97,6 +97,6 @@ export function askAdmissionWebhook(id: string): Promise<string> {
 }
 
 /** Whether a webhook is set, its URL and its public key. */
-export function getAdmissionWebhook(): Promise<{ enabled: boolean; url: string; public_key: string }> {
-    return new PeerApi(useUserStore().api_configuration).admissionWebhookInfo().then((r) => r.data as { enabled: boolean; url: string; public_key: string });
+export function getAdmissionWebhook(): Promise<AdmissionWebhookInfo> {
+    return new PeerApi(useUserStore().api_configuration).admissionWebhookInfo().then((r) => r.data);
 }

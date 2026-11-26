@@ -907,6 +907,8 @@ struct AdmissionCheckResponse {
 /// Admission webhook settings.
 #[derive(serde::Serialize, rocket_okapi::JsonSchema)]
 struct AdmissionWebhookInfo {
+    /// `DEVICE_ADMISSION=Y`: only admitted devices can be controlled.
+    device_admission: bool,
     enabled: bool,
     url: String,
     public_key: String,
@@ -942,13 +944,13 @@ async fn peer_admission_check(
 
 /// # Admission webhook settings
 ///
-/// Admin-only. Whether a webhook is set, its URL and the public key receivers verify with.
+/// Admin-only. Whether device admission is on, whether a webhook is set, its URL and the public key receivers verify with.
 #[openapi(tag = "peer")]
 #[get("/api/admission/webhook")]
 async fn admission_webhook_info(webhook: &State<WebhookState>, _user: AuthenticatedAdmin) -> Json<AdmissionWebhookInfo> {
     Json(match webhook.0.as_ref() {
-        Some(w) => AdmissionWebhookInfo { enabled: true, url: w.url().to_string(), public_key: w.public_key_b64() },
-        None => AdmissionWebhookInfo { enabled: false, url: String::new(), public_key: String::new() },
+        Some(w) => AdmissionWebhookInfo { device_admission: device_admission(), enabled: true, url: w.url().to_string(), public_key: w.public_key_b64() },
+        None => AdmissionWebhookInfo { device_admission: device_admission(), enabled: false, url: String::new(), public_key: String::new() },
     })
 }
 

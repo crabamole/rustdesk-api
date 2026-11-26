@@ -2906,6 +2906,7 @@ async fn test_admission_check_route_without_webhook() {
     let resp = client.get("/api/admission/webhook").header(auth_header(&admin)).dispatch().await;
     let body: Value = resp.into_json().await.unwrap();
     assert_eq!(body["enabled"], false);
+    assert_eq!(body["device_admission"], false);
 }
 
 #[rocket::async_test]
