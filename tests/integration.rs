@@ -2931,7 +2931,7 @@ async fn test_audit_retention_get_put() {
     let (client, _dir) = test_client().await;
     let admin = login_admin(&client).await;
     let body: Value = client.get("/api/audit/retention").header(auth_header(&admin)).dispatch().await.into_json().await.unwrap();
-    assert_eq!(body["limits"]["clipboard"], 90);
+    assert_eq!(body["limits"]["clipboard"], 365);
     assert_eq!(body["defaults"]["console"], 730);
     assert!(body["last_purge"].is_null());
 

@@ -526,15 +526,15 @@ value must be 7 to 3650. The defaults apply until an admin changes them.
 | `file` | `audit_file` | 365 |
 | `login` | `audit_login` | 365 |
 | `alarm` | `audit_alarm` | 365 |
-| `clipboard` | `audit_clipboard` | 90 |
+| `clipboard` | `audit_clipboard` | 365 |
 | `console` | `audit_console` | 730 |
 
 **Upgrade.** Migration 0021 rewrites the five audit tables once and locks them while it runs. Back
 up first. While it runs, the new api-server answers `/livez` but not `/readyz`, so it gets no
 traffic and is not restarted; audit writes and audit pages on running replicas wait for the
 lock. One minute after the first
-start, the default policy deletes conn, file, login and alarm rows older than 365 days, clipboard
-rows older than 90 days and console rows older than 730 days. To keep every row, insert this
+start, the default policy deletes conn, file, login, alarm and clipboard rows older than 365 days
+and console rows older than 730 days. To keep every row, insert this
 before the upgrade:
 
 ```sql

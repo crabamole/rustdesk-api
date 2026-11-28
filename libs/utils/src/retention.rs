@@ -44,7 +44,7 @@ pub struct AuditRetention {
 
 impl Default for AuditRetention {
     fn default() -> Self {
-        Self { conn: 365, file: 365, login: 365, alarm: 365, clipboard: 90, console: 730 }
+        Self { conn: 365, file: 365, login: 365, alarm: 365, clipboard: 365, console: 730 }
     }
 }
 

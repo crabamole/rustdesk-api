@@ -3814,7 +3814,7 @@
             "minimum": 0.0
           },
           "clipboard": {
-            "default": 90,
+            "default": 365,
             "type": "integer",
             "format": "uint32",
             "minimum": 0.0
