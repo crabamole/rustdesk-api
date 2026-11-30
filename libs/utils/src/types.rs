@@ -383,6 +383,11 @@ pub struct AuditClipboardRequest {
     pub format: String,
     #[serde(default)]
     pub size: i64,
+    /// `type` 2: bytes on the device clipboard before the size limit cut.
+    #[serde(default)]
+    pub orig_size: Option<i64>,
+    #[serde(default)]
+    pub truncated: bool,
     #[serde(default)]
     pub info: String,
     #[serde(default)]
@@ -402,6 +407,9 @@ pub struct AuditClipboardLog {
     pub direction: i16,
     pub format: String,
     pub size: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub orig_size: Option<i64>,
+    pub truncated: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ip: Option<String>,
     pub created_at: i64,

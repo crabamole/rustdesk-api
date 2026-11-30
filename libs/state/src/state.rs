@@ -890,6 +890,8 @@ impl ApiState {
             request.clipboard_type,
             &request.format,
             request.size,
+            request.orig_size,
+            request.truncated,
             &info.to_string(),
             user.as_deref(),
         ).await

@@ -3556,6 +3556,17 @@
             "type": "integer",
             "format": "int64"
           },
+          "orig_size": {
+            "description": "`type` 2: bytes on the device clipboard before the size limit cut.",
+            "default": null,
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "truncated": {
+            "default": false,
+            "type": "boolean"
+          },
           "info": {
             "default": "",
             "type": "string"
@@ -4044,6 +4055,7 @@
           "guid",
           "remote",
           "size",
+          "truncated",
           "type"
         ],
         "properties": {
@@ -4071,6 +4083,14 @@
           "size": {
             "type": "integer",
             "format": "int64"
+          },
+          "orig_size": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "truncated": {
+            "type": "boolean"
           },
           "ip": {
             "type": "string",

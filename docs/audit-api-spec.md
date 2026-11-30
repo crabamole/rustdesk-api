@@ -600,7 +600,7 @@ Legend: ✅ conforms · ⚠️ partial / deviates · ❌ missing
 | — `login` action branch | — | Removed 2026-10-02; no client sends `action:"login"`. |
 | §4 menu note | ✅ | Recognised by empty `action`, a `note`, no `peer`/`type`, empty `uuid`. Applied to the most recent row matching `remote = id` (`@server` suffix stripped) and `info.session_id = session_id`. Always answers 2xx empty. |
 | §5 file | ✅ | Stored with `remote`=`id` (controlled device), `local`=`peer_id` (viewer) — migration 0006. `info` is stored as an object. An unknown connection key is stored unattributed (`user` NULL); only a DB failure answers `{"error":...}` so the client retries (§2.3). Attributed to the connection row's `user` (by `(id, uuid, conn_id)`) when known. |
-| §15 clipboard | ✅ | `POST /api/audit/clipboard` stored with `remote`=`id`, `local`=`peer_id`, `format`, `size`; same nonce dedupe and attribution as §5. |
+| §15 clipboard | ✅ | `POST /api/audit/clipboard` stored with `remote`=`id`, `local`=`peer_id`, `type` (1 or 2), `format`, `size`, `orig_size`, `truncated`; same nonce dedupe and attribution as §5. |
 | §6 alarm | ✅ | Stored with `typ`, `device`=`id`; `info` stored as an object. Not-stored answers `{"error":...}`. Attributed from `conn_audit_ref` (typ 0, 10, via `audit_conn_ref`) or else the connection row's `user` (§11) when known. |
 | §6 alarms 3–5 (account login) | ❌ | `/api/login` generates no alarms. |
 | §7 `GET /api/audit/conn/active` | ✅ | Requires a login (Bearer) and returns only the caller's own rows or rows with no attributed user — rows attributed to someone else answer `""`. |
@@ -651,22 +651,28 @@ proxy (§2.2).
 
 ---
 
-## 15. `POST /api/audit/clipboard` — clipboard text arrivals (crabamole, not upstream)
+## 15. `POST /api/audit/clipboard` — clipboard text transfers (crabamole, not upstream)
 
-Upstream clients and RustDesk Pro have no clipboard-text audit. crabamole devices (cRustDesk
-1.5.0-4 and later) write one record each time clipboard text from a viewer arrives on the device:
-a program on the device read the clipboard, the device requested the text, and the viewer's
-non-empty reply arrived for that request. Design: crabamole/rustdesk
-`docs/design-clipboard-monitoring.md`.
+Upstream clients and RustDesk Pro have no clipboard-text audit. crabamole devices write one record
+for each transfer of clipboard text:
+
+- `type` 1 (cRustDesk 1.5.0-4 and later): text from a viewer arrived on the device. A program on
+  the device read the clipboard, the device requested the text, and the viewer's non-empty reply
+  arrived for that request. Design: crabamole/rustdesk `docs/design-clipboard-monitoring.md`.
+- `type` 2 (cRustDesk releases after 1.5.1-1): the device sent its text to a viewer. A program on
+  the viewer computer read the clipboard, the viewer requested the text, and the device sent a
+  non-empty reply. Design: crabamole/rustdesk `docs/design-clipboard-device-to-viewer.md`.
 
 ```json
 {
   "id": "<controlled id>", "uuid": "<b64>",
   "peer_id": "<controller id>",
   "conn_id": 17,
-  "type": 1,
+  "type": 2,
   "format": "text",
-  "size": 123,
+  "size": 4096,
+  "orig_size": 5120,
+  "truncated": true,
   "info": "{\"ip\":\"203.0.113.5\",\"name\":\"alice-laptop\"}",
   "nonce": "<uuidv4>"
 }
@@ -674,14 +680,16 @@ non-empty reply arrived for that request. Design: crabamole/rustdesk
 
 | Field | Meaning |
 |---|---|
-| `type` | 1: controller → controlled, as `RemoteReceive` in §5. No other value is sent today. |
-| `format` | `text`, `rtf` or `html` |
-| `size` | bytes of the text after decompression; never the content |
+| `type` | 1: controller → controlled, as `RemoteReceive` in §5. 2: controlled → controller. |
+| `format` | `text`, `rtf` or `html` for `type` 1; `text` for `type` 2 |
+| `size` | bytes of the text that moved, after decompression; never the content |
+| `orig_size` | `type` 2: bytes on the device clipboard before the device's size limit (`clipboard-text-max-size`) cut the text. Absent for `type` 1. |
+| `truncated` | `type` 2: `true` when the device cut the text. Absent means `false`. |
 | `info` | **JSON-encoded string**: controller `ip` and `name` |
 
 - Transport: §2 (signed device call, `nonce` deduplication, response contract §2.3).
 - Server: store; attribute the controller user through the connection as for §5.
-- Admin read: `GET /api/audits/clipboard`, same query parameters as §9.1; the console shows it in
-  a Clipboard tab (Time, Device, Viewer, User, Direction, Format, Size, Address).
-- No record for timeouts, empty replies, clipboard files (§5) or the controlled → controller
-  direction.
+- Admin read: `GET /api/audits/clipboard`, same query parameters as §9.1; rows carry `orig_size`
+  (when known) and `truncated`. The console shows them in a Clipboard tab (Time, Device, Viewer,
+  User, Direction, Format, Size, Address); a cut size reads "4096 B (cut from 5120 B)".
+- No record for timeouts, empty replies, a closed direction, or clipboard files (§5).

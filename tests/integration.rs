@@ -2008,6 +2008,31 @@ async fn test_audit_clipboard_is_stored_listed_and_needs_a_signature() {
     assert_eq!(body["data"][0]["format"], "html");
     assert_eq!(body["data"][0]["size"], 42);
     assert_eq!(body["data"][0]["ip"], "203.0.113.21");
+    assert_eq!(body["data"][0]["truncated"], false);
+    assert!(body["data"][0].get("orig_size").is_none());
+}
+
+#[rocket::async_test]
+async fn test_audit_clipboard_device_to_viewer_keeps_the_cut() {
+    let (client, _dir) = test_client().await;
+    client.rocket().state::<state::ApiState>().unwrap().test_register_device("devd2v", "ZDJ2").await;
+    let admin = login_admin(&client).await;
+    let body = r#"{"id":"devd2v","uuid":"ZDJ2","peer_id":"viewerd2v","conn_id":1,"type":2,"format":"text","size":4096,"orig_size":5120,"truncated":true,"info":"{\"ip\":\"203.0.113.22\",\"name\":\"bob-laptop\"}","nonce":"d2vnonce"}"#;
+
+    let resp = client.post("/api/audit/clipboard").header(ContentType::JSON)
+        .signed_body("/api/audit/clipboard", body).dispatch().await;
+    assert_eq!(resp.status(), Status::Ok);
+    assert_eq!(resp.into_string().await.unwrap_or_default(), "");
+
+    let resp = client.get("/api/audits/clipboard?current=1&pageSize=10&remote=%25devd2v%25").header(auth_header(&admin)).dispatch().await;
+    assert_eq!(resp.status(), Status::Ok);
+    let body: Value = resp.into_json().await.unwrap();
+    assert_eq!(body["total"], 1);
+    let row = &body["data"][0];
+    assert_eq!(row["type"], 2);
+    assert_eq!(row["size"], 4096);
+    assert_eq!(row["orig_size"], 5120);
+    assert_eq!(row["truncated"], true);
 }
 
 #[rocket::async_test]

@@ -2150,11 +2150,13 @@ impl Database {
         clipboard_type: i8,
         format: &str,
         size: i64,
+        orig_size: Option<i64>,
+        truncated: bool,
         info: &str,
         user: Option<&[u8]>,
     ) -> Option<()> {
         execute_async_commit(&self.pool, sqlx::query(
-            "INSERT INTO audit_clipboard (guid, remote, local, type, format, size, info, \"user\") VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT DO NOTHING",
+            "INSERT INTO audit_clipboard (guid, remote, local, type, format, size, orig_size, truncated, info, \"user\") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT DO NOTHING",
         )
         .bind(guid)
         .bind(remote)
@@ -2162,6 +2164,8 @@ impl Database {
         .bind(clipboard_type as i16)
         .bind(format)
         .bind(size)
+        .bind(orig_size)
+        .bind(truncated)
         .bind(info)
         .bind(user)
         )
@@ -3018,7 +3022,7 @@ impl Database {
 
         let rows = sqlx::query(&format!(
             "SELECT a.guid, convert_from(a.remote, 'UTF8') AS remote, convert_from(a.local, 'UTF8') AS peer_id, \
-               u.name AS user_name, a.type, a.format, a.size, \
+               u.name AS user_name, a.type, a.format, a.size, a.orig_size, a.truncated, \
                extract(epoch FROM a.created_at)::bigint AS created_at, \
                j.i->'info' AS raw_info \
              FROM audit_clipboard a CROSS JOIN LATERAL (SELECT a.info::jsonb AS i) j \
@@ -3202,6 +3206,8 @@ fn audit_clipboard_log_from_row(row: &sqlx::postgres::PgRow) -> Option<utils::Au
         direction: audit_try_get(row, "type")?,
         format: audit_try_get(row, "format")?,
         size: audit_try_get(row, "size")?,
+        orig_size: audit_try_get(row, "orig_size")?,
+        truncated: audit_try_get(row, "truncated")?,
         ip: info.get("ip").and_then(serde_json::Value::as_str).map(str::to_owned),
         created_at: audit_try_get(row, "created_at")?,
     })
@@ -3358,7 +3364,7 @@ mod tests {
                 .fetch_all(&first.pool)
                 .await
                 .unwrap();
-        assert_eq!(applied, (1..=21).map(|v| (v, true)).collect::<Vec<_>>());
+        assert_eq!(applied, (1..=22).map(|v| (v, true)).collect::<Vec<_>>());
         first.pool.close().await;
 
         // Second start on the same database must not fail or duplicate rows.

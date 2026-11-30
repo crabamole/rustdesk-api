@@ -75,7 +75,7 @@ This website use:
                             <td class="py-2 px-3">{{ row.user }}</td>
                             <td class="py-2 px-3">{{ clipboardDirectionLabel(row.type) }}</td>
                             <td class="py-2 px-3">{{ row.format }}</td>
-                            <td class="py-2 px-3">{{ row.size }} B</td>
+                            <td class="py-2 px-3">{{ row.size }} B<span v-if="row.truncated"> (cut from {{ row.orig_size }} B)</span></td>
                             <td class="py-2 px-3">{{ row.ip }}</td>
                         </tr>
                     </tbody>
