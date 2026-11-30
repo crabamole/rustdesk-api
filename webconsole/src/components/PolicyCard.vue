@@ -23,7 +23,7 @@
                                 <select v-model="choices[k.key]" :data-key="k.key" class="rounded-md border-gray-300">
                                     <option :value="NOT_MANAGED">Not managed</option>
                                     <option value="">Device default</option>
-                                    <option v-for="v in k.values" :key="v" :value="v">{{ valueLabel(v) }}</option>
+                                    <option v-for="v in k.values" :key="v" :value="v">{{ valueLabel(v, k.key) }}</option>
                                 </select>
                             </td>
                         </tr>

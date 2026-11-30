@@ -31,6 +31,12 @@ const POLICY_KEYS: &[PolicyKey] = &[
     PolicyKey { key: "enable-remote-printer", label: "Remote printer", values: YN },
     PolicyKey { key: "allow-remote-config-modification", label: "Remote configuration modification", values: YN },
     PolicyKey { key: "access-mode", label: "Permission type", values: &["custom", "full", "view"] },
+    PolicyKey { key: "one-way-clipboard-redirection", label: "Clipboard direction", values: YN },
+    PolicyKey {
+        key: "clipboard-text-max-size",
+        label: "Clipboard text size limit (device to viewer)",
+        values: &["1K", "4K", "16K", "64K", "256K", "1M", "unlimited"],
+    },
 ];
 
 fn find(key: &str) -> Option<&'static PolicyKey> {
@@ -105,9 +111,17 @@ mod tests {
     }
 
     #[test]
+    fn clipboard_direction_keys_take_their_values() {
+        let opts = map(&[("one-way-clipboard-redirection", "N"), ("clipboard-text-max-size", "4K")]);
+        assert_eq!(validate_options(&opts), Ok(()));
+        assert!(validate_options(&map(&[("clipboard-text-max-size", "2K")])).is_err());
+        assert_eq!(validate_options(&map(&[("clipboard-text-max-size", "")])), Ok(()));
+    }
+
+    #[test]
     fn key_info_lists_every_key_once() {
         let info = key_info();
-        assert_eq!(info.len(), 15);
+        assert_eq!(info.len(), 17);
         let access = info.iter().find(|k| k.key == "access-mode").unwrap();
         assert_eq!(access.values, vec!["custom", "full", "view"]);
     }

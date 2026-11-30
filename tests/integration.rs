@@ -1105,7 +1105,7 @@ async fn test_strategy_get_update_repush() {
     let resp = client.get(&path).header(ContentType::JSON).header(auth_header(&token)).dispatch().await;
     let body: Value = resp.into_json().await.unwrap();
     assert_eq!(body["options"], serde_json::json!({}));
-    assert_eq!(body["keys"].as_array().unwrap().len(), 15);
+    assert_eq!(body["keys"].as_array().unwrap().len(), 17);
 
     let resp = client.put(&path).header(ContentType::JSON).header(auth_header(&token))
         .body(r#"{"options":{"enable-clipboard":"N","access-mode":""}}"#).dispatch().await;

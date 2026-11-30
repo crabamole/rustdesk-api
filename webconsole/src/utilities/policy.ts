@@ -21,6 +21,11 @@ const VALUE_LABELS: Record<string, string> = {
     view: 'Screen share only',
 };
 
-export function valueLabel(value: string): string {
-    return VALUE_LABELS[value] ?? value;
+// For this key Y restricts the clipboard, so the generic "Allowed"/"Denied" would mislead.
+const KEY_VALUE_LABELS: Record<string, Record<string, string>> = {
+    'one-way-clipboard-redirection': { Y: 'Viewer → device only', N: 'Both directions' },
+};
+
+export function valueLabel(value: string, key = ''): string {
+    return KEY_VALUE_LABELS[key]?.[value] ?? VALUE_LABELS[value] ?? value;
 }
