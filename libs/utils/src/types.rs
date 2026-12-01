@@ -398,7 +398,7 @@ pub struct AuditClipboardRequest {
     pub content: Option<String>,
     #[serde(default)]
     pub content_truncated: bool,
-    /// The device left `content` out: the call would have exceeded the request limit.
+    /// Older devices: `content` was left out because the call would have exceeded the request limit.
     #[serde(default)]
     pub content_dropped: bool,
 }

@@ -16,7 +16,6 @@ use utils::{
 };
 
 const BATCH_ROWS: i64 = 500;
-const BATCH_BYTES: usize = 1024 * 1024;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Timings {
@@ -92,14 +91,20 @@ enum PassError {
     Send(String, Vec<String>),
 }
 
-/// The records of the leading rows that fit `BATCH_BYTES` (at least one), and the last row taken.
-fn take_batch(kind: AuditKind, rows: &[ExportRow]) -> Option<(Vec<LogRecord>, &ExportRow)> {
+/// Bytes of a request without records, plus room for the longer length prefixes of a full request.
+fn envelope_len() -> usize {
+    record::request(Vec::new()).encoded_len() + 8
+}
+
+/// The records of the leading rows whose request fits `limit` bytes (at least one row), and the last row taken.
+fn take_batch(kind: AuditKind, rows: &[ExportRow], limit: usize) -> Option<(Vec<LogRecord>, &ExportRow)> {
     let mut records = Vec::new();
-    let mut bytes = 0;
+    let mut bytes = envelope_len();
     for row in rows {
         let r = record::log_record(kind, row);
         let len = r.encoded_len();
-        if !records.is_empty() && bytes + len > BATCH_BYTES {
+        let len = 1 + prost::encoding::encoded_len_varint(len as u64) + len;
+        if !records.is_empty() && bytes + len > limit {
             break;
         }
         bytes += len;
@@ -199,22 +204,15 @@ impl Session {
         }
     }
 
-    /// One batch per kind; true when a kind has more rows waiting.
+    /// One batch per kind, each request within the payload limit; true when a kind has more rows waiting.
     async fn pass(&mut self, cfg: &AuditExportConfig) -> Result<bool, PassError> {
         let limit = self.lock.commit_limit().await.map_err(|e| PassError::Db(e.to_string()))?;
         let mut more = false;
         for kind in AuditKind::ALL {
             let key = kind.key();
             let pos = self.doc.kinds.get(key).cloned().unwrap_or_else(|| ExportPosition::at(limit));
-            if !cfg.settings.kinds.get(kind) {
-                // An off kind's position follows the limit: turning it on sends its rows from then.
-                if pos.t < limit {
-                    self.set(key, ExportPosition::at(limit));
-                }
-                continue;
-            }
             let rows = self.lock.batch(kind, &pos, limit, BATCH_ROWS).await.map_err(|e| PassError::Db(e.to_string()))?;
-            let Some((records, last)) = take_batch(kind, &rows) else { continue };
+            let Some((records, last)) = take_batch(kind, &rows, cfg.settings.payload_bytes()) else { continue };
             let taken = records.len();
             if let Err(e) = self.sender.send(&record::request(records)).await {
                 return Err(PassError::Send(e.message, rows[..taken].iter().map(|r| record::guid_text(&r.guid)).collect()));
@@ -283,45 +281,14 @@ mod tests {
     }
 
     #[test]
-    fn a_batch_stops_at_one_mebibyte_but_takes_at_least_one_row() {
+    fn a_batch_fills_the_payload_limit_and_an_oversized_record_goes_alone() {
         let rows: Vec<_> = (0..4).map(|i| row(i, 400 * 1024)).collect();
-        let (records, last) = take_batch(AuditKind::Console, &rows).unwrap();
+        let (records, last) = take_batch(AuditKind::Console, &rows, 1024 * 1024).unwrap();
         assert_eq!((records.len(), last.guid.clone()), (2, vec![1; 16]));
-        let big = [row(9, 2 * 1024 * 1024)];
-        assert_eq!(take_batch(AuditKind::Console, &big).unwrap().0.len(), 1);
-        assert!(take_batch(AuditKind::Console, &[]).is_none());
-    }
-
-    fn fast() -> Timings {
-        let ms = Duration::from_millis;
-        Timings { poll: ms(50), lock_retry: ms(50), checkpoint: ms(100), backoff_min: ms(50), backoff_max: ms(200) }
-    }
-
-    #[tokio::test]
-    async fn an_off_kind_follows_the_commit_limit_so_the_purge_can_delete() {
-        let state = state::ApiState::new_with_db(&state::testing::fresh_database_url().await).await;
-        let store = state.audit_export_store();
-        let mut off = utils::audit_export::AuditExportSettings::default();
-        off.kinds.console = false;
-        store.save_settings(&off).await.unwrap();
-        let started = store.start(&utils::audit_export::StartFrom::Now).await.unwrap().new_position.kinds["console"].t;
-        state.log_console(None, 5, 99, serde_json::json!({})).await;
-        // No other kind has rows: nothing is sent, so the receiver is never reached.
-        let target = super::super::sender::ExportTarget { endpoint: "http://127.0.0.1:9".into(), ..Default::default() };
-        let sender = Arc::new(OtlpSender::new(&target).unwrap());
-        let (tx, rx) = watch::channel(false);
-        let task = tokio::spawn(run(store.clone(), sender, fast(), rx));
-        let mut moved = false;
-        for _ in 0..100 {
-            let p = store.positions().await.flatten().unwrap();
-            if p.kinds["console"].t > started && p.last_error.is_none() {
-                moved = true;
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
-        tx.send_replace(true);
-        task.await.unwrap();
-        assert!(moved, "the position of an off kind stays at the start: the purge hold keeps the table");
+        assert!(record::request(records).encoded_len() <= 1024 * 1024);
+        let (records, _) = take_batch(AuditKind::Console, &rows, 2048 * 1024).unwrap();
+        assert_eq!(records.len(), 4);
+        assert_eq!(take_batch(AuditKind::Console, &rows, 16 * 1024).unwrap().0.len(), 1, "a record over the limit goes alone");
+        assert!(take_batch(AuditKind::Console, &[], 1024 * 1024).is_none());
     }
 }

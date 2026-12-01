@@ -11,6 +11,7 @@ use std::{
     time::Duration,
 };
 use tokio::sync::mpsc;
+use state::ExportRow;
 
 pub const QUEUE_BYTES: usize = 16 * 1024 * 1024;
 const TRIES: u64 = 3;
@@ -78,6 +79,17 @@ pub fn cut(text: &str, max: usize) -> (&str, bool) {
     (&text[..end], true)
 }
 
+/// The content record of `row`; its text is cut at a character boundary so that its request fits
+/// `limit` bytes, and `content_truncated` is then true.
+pub fn fitted_record(row: &ExportRow, text: &str, truncated: bool, limit: usize) -> LogRecord {
+    let r = record::content_record(row, text, truncated);
+    let over = record::request(vec![r.clone()]).encoded_len().saturating_sub(limit);
+    if over == 0 {
+        return r;
+    }
+    record::content_record(row, cut(text, text.len().saturating_sub(over)).0, true)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -88,6 +100,30 @@ mod tests {
         assert_eq!(cut("aé", 2), ("a", true));
         assert_eq!(cut("abc", 3), ("abc", false));
         assert_eq!(cut("abcd", 3), ("abc", true));
+    }
+
+    fn content_of(r: &LogRecord) -> (String, bool) {
+        use opentelemetry_proto::tonic::common::v1::any_value::Value as Av;
+        let Some(Av::KvlistValue(l)) = r.body.clone().and_then(|b| b.value) else { panic!("no body map") };
+        let get = |k: &str| l.values.iter().find(|kv| kv.key == k).and_then(|kv| kv.value.clone()).and_then(|v| v.value);
+        let (Some(Av::StringValue(text)), Some(Av::BoolValue(cut))) = (get("content"), get("content_truncated")) else { panic!("no content") };
+        (text, cut)
+    }
+
+    #[test]
+    fn a_content_record_is_cut_to_fit_the_payload_limit() {
+        let row = state::ExportRow {
+            guid: vec![1; 16],
+            created_at: sqlx::types::chrono::DateTime::from_timestamp(1_767_261_600, 0).unwrap(),
+            fields: serde_json::json!({"type": 1, "format": "text", "size": 20_000}),
+        };
+        let limit = 16 * 1024;
+        let r = fitted_record(&row, &"é".repeat(10_000), false, limit);
+        let (text, cut) = content_of(&r);
+        assert!(cut && text.len() < limit && text.chars().all(|c| c == 'é'), "{}", text.len());
+        assert!(record::request(vec![r]).encoded_len() <= limit);
+        assert_eq!(content_of(&fitted_record(&row, "hi", false, limit)), ("hi".to_string(), false));
+        assert_eq!(content_of(&fitted_record(&row, "hi", true, limit)), ("hi".to_string(), true), "the device's own cut stays");
     }
 
     #[tokio::test]

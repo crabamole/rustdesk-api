@@ -247,13 +247,14 @@ async fn test_export_api_round_trip() {
     let admin = login_admin(&client).await;
     let (s, body) = api(&client, &admin, "GET", "/api/audit/export", None).await;
     assert_eq!((s, body["state"].as_str(), body["endpoint"].as_str()), (Status::Ok, Some("stopped"), Some(r.url.as_str())));
-    assert_eq!(body["settings"]["content_cap_kib"], 64);
+    assert_eq!(body["settings"], json!({"content": false, "payload_kib": 1024}));
 
-    for bad in [r#"{"content_cap_kib":0}"#, r#"{"content_cap_kib":2048}"#, r#"{"contnet":true}"#] {
+    for bad in [r#"{"content":true,"payload_kib":15}"#, r#"{"content":true,"payload_kib":2049}"#, r#"{"content":true}"#,
+        r#"{"content":true,"payload_kib":64,"content_cap_kib":64}"#, r#"{"kinds":{"alarm":false},"content":true,"payload_kib":64}"#] {
         assert_ne!(api(&client, &admin, "PUT", "/api/audit/export/settings", Some(bad)).await.0, Status::Ok, "{bad}");
     }
-    let (s, body) = api(&client, &admin, "PUT", "/api/audit/export/settings", Some(r#"{"kinds":{"alarm":false},"content":true,"content_cap_kib":128}"#)).await;
-    assert_eq!((s, body["settings"]["kinds"]["alarm"].as_bool(), body["state"].as_str()), (Status::Ok, Some(false), Some("stopped")), "saving never starts");
+    let (s, body) = api(&client, &admin, "PUT", "/api/audit/export/settings", Some(r#"{"content":true,"payload_kib":2048}"#)).await;
+    assert_eq!((s, body["settings"].clone(), body["state"].as_str()), (Status::Ok, json!({"content": true, "payload_kib": 2048}), Some("stopped")), "saving never starts");
 
     assert_eq!(api(&client, &admin, "POST", "/api/audit/export/start", Some(r#"{"from":"continue"}"#)).await.0, Status::Conflict);
     assert_eq!(api(&client, &admin, "POST", "/api/audit/export/start", Some(r#"{"from":"yesterday"}"#)).await.0, Status::BadRequest);
@@ -342,10 +343,12 @@ async fn test_heartbeat_names_content_only_while_it_goes_out() {
     client.rocket().state::<state::ApiState>().unwrap().test_register_device("hb1", "aGIx").await;
     let admin = login_admin(&client).await;
     assert!(heartbeat(&client).await.get("audit_content").is_none(), "off by default");
-    api(&client, &admin, "PUT", "/api/audit/export/settings", Some(r#"{"content":true,"content_cap_kib":128}"#)).await;
+    api(&client, &admin, "PUT", "/api/audit/export/settings", Some(r#"{"content":true,"payload_kib":2048}"#)).await;
     assert!(heartbeat(&client).await.get("audit_content").is_none(), "content on, but the export is stopped");
     api(&client, &admin, "POST", "/api/audit/export/start", Some(r#"{"from":"now"}"#)).await;
-    assert_eq!(heartbeat(&client).await["audit_content"], json!({"on": true, "max": 131072}));
+    assert_eq!(heartbeat(&client).await["audit_content"], json!({"on": true, "max": 2097152}));
+    api(&client, &admin, "PUT", "/api/audit/export/settings", Some(r#"{"content":true,"payload_kib":16}"#)).await;
+    assert_eq!(heartbeat(&client).await["audit_content"], json!({"on": true, "max": 16384}), "devices get the SIEM payload limit");
     api(&client, &admin, "POST", "/api/audit/export/stop", None).await;
     assert!(heartbeat(&client).await.get("audit_content").is_none());
 }
@@ -378,7 +381,7 @@ async fn test_clipboard_content_after_a_stop_on_another_replica_is_ignored() {
     let admin = login_admin(&client).await;
     let state = client.rocket().state::<state::ApiState>().unwrap();
     state.test_register_device("clip1", "Y2xpcDE=").await;
-    api(&client, &admin, "PUT", "/api/audit/export/settings", Some(r#"{"content":true}"#)).await;
+    api(&client, &admin, "PUT", "/api/audit/export/settings", Some(r#"{"content":true,"payload_kib":1024}"#)).await;
     api(&client, &admin, "POST", "/api/audit/export/start", Some(r#"{"from":"now"}"#)).await;
     post_clipboard(&client, "n-r1", Some("secret-one")).await;
     assert!(r.wait(|r| r.got("rustdesk.audit.clipboard.content").len() == 1).await);
@@ -397,21 +400,21 @@ async fn test_clipboard_content_goes_out_only_while_on_and_is_never_stored() {
     let state = client.rocket().state::<state::ApiState>().unwrap();
     state.test_register_device("clip1", "Y2xpcDE=").await;
     post_clipboard(&client, "n-c0", Some("secret-zero")).await;
-    api(&client, &admin, "PUT", "/api/audit/export/settings", Some(r#"{"content":true,"content_cap_kib":1}"#)).await;
+    api(&client, &admin, "PUT", "/api/audit/export/settings", Some(r#"{"content":true,"payload_kib":16}"#)).await;
     api(&client, &admin, "POST", "/api/audit/export/start", Some(r#"{"from":"now"}"#)).await;
 
-    let long = format!("secret-one {}", "é".repeat(600));
+    let long = format!("secret-one {}", "é".repeat(10_000));
     post_clipboard(&client, "n-c1", Some(&long)).await;
     assert!(r.wait(|r| !r.got("rustdesk.audit.clipboard.content").is_empty()).await, "the content record goes out at once");
     let content = r.got("rustdesk.audit.clipboard.content").remove(0);
     let Some(Av::StringValue(text)) = body_text(&content, "content") else { panic!("no content") };
-    assert!(text.starts_with("secret-one") && text.len() <= 1024 && text.len() > 1020, "cut to the cap at a character boundary: {}", text.len());
+    assert!(text.starts_with("secret-one") && text.len() < 16 * 1024 && text.len() > 15 * 1024, "cut to fit the payload limit at a character boundary: {}", text.len());
     assert_eq!(body_text(&content, "content_truncated"), Some(Av::BoolValue(true)));
     let guid = attr(&content, "rustdesk.audit.guid");
     assert!(r.wait(|r| r.got("rustdesk.audit.clipboard").iter().any(|m| attr(m, "rustdesk.audit.guid") == guid)).await,
         "the metadata record of the same transfer arrives with the same guid");
 
-    api(&client, &admin, "PUT", "/api/audit/export/settings", Some(r#"{"content":false,"content_cap_kib":1}"#)).await;
+    api(&client, &admin, "PUT", "/api/audit/export/settings", Some(r#"{"content":false,"payload_kib":16}"#)).await;
     post_clipboard(&client, "n-c2", Some("secret-two")).await;
     assert!(r.wait(|r| r.got("rustdesk.audit.clipboard").len() >= 2).await);
     tokio::time::sleep(Duration::from_secs(2)).await;

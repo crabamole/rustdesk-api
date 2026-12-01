@@ -150,13 +150,13 @@ Role changes (`iop` 23 promote, 24 demote) have no OCSF 1.3 class: body
 Attributes: `rustdesk.device.id`, `rustdesk.peer.id`, `user.name`, `client.address`,
 `rustdesk.clipboard.direction` (1 viewer → device, 2 device → viewer), `rustdesk.clipboard.size`.
 Body (own map): `{type, format, size, orig_size, truncated}`; `format` is `text`, `rtf` or `html`;
-`type` equals `rustdesk.clipboard.direction`. `orig_size` and `truncated` describe the policy cut of `type` 2; `type` 1 has neither. An absent `truncated` means false.
+`type` equals `rustdesk.clipboard.direction`. `orig_size` and `truncated` describe the device policy cut (`clipboard-text-max-size`), for both types; older devices send them for `type` 2 only. An absent `truncated` means false.
 
 ### `rustdesk.audit.clipboard.content`
 
 Sent only while "Clipboard content" is on. Same `rustdesk.audit.guid` and attributes as the
 `rustdesk.audit.clipboard` record of the same transfer. Body: the clipboard map plus
-`content` (the text, cut to the content cap at a character boundary; for `type` 1 in RTF or
+`content` (the transferred text, cut at a character boundary only when the record exceeds the payload limit; for `type` 1 in RTF or
 HTML, the data in that format) and `content_truncated`. A metadata record without its content
 record means the content was lost. The api-server never stores the text.
 

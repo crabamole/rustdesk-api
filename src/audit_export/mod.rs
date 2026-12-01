@@ -33,8 +33,9 @@ impl ContentFlag {
 }
 
 /// Content is on only with an endpoint, while the export is started, and when the console turned it on.
+/// Devices get the SIEM payload limit: their audit call must fit it (and the 2 MiB request limit).
 pub fn content_max(configured: bool, c: &AuditExportConfig) -> Option<u64> {
-    (configured && c.running && c.settings.content).then(|| u64::from(c.settings.content_cap_kib) * 1024)
+    (configured && c.running && c.settings.content).then(|| c.settings.payload_bytes() as u64)
 }
 
 /// Rocket state of the export.
@@ -103,10 +104,12 @@ impl AuditExport {
             log::warn!("audit content: cannot read the export settings, content dropped, guid {}", record::guid_text(guid));
             return;
         };
-        let Some(max) = content_max(true, &config) else { return };
+        if content_max(true, &config).is_none() {
+            return;
+        }
         let Some(row) = store.clipboard_row(guid).await else { return };
-        let (text, cut) = content::cut(text, usize::try_from(max).unwrap_or(usize::MAX));
-        queue.push(record::guid_text(guid), record::content_record(&row, text, request.content_truncated || cut));
+        let record = content::fitted_record(&row, text, request.content_truncated, config.settings.payload_bytes());
+        queue.push(record::guid_text(guid), record);
     }
 
     /// Clean shutdown: the exporter writes its position and ends; waits at most 5 s.

@@ -689,16 +689,18 @@ for each transfer of clipboard text:
 | `type` | 1: controller → controlled, as `RemoteReceive` in §5. 2: controlled → controller. |
 | `format` | `text`, `rtf` or `html` for `type` 1; `text` for `type` 2 |
 | `size` | bytes of the text that moved, after decompression; never the content |
-| `orig_size` | `type` 2: bytes on the device clipboard before the device's size limit (`clipboard-text-max-size`) cut the text. Absent for `type` 1. |
-| `truncated` | `type` 2: `true` when the device cut the text. Absent means `false`. |
+| `orig_size` | Bytes before the device's size limit (`clipboard-text-max-size`) cut the text: on the device clipboard (`type` 2) or in the viewer's reply (`type` 1). Older devices send it for `type` 2 only. |
+| `truncated` | `true` when the device cut the text. Absent means `false`. |
 | `info` | **JSON-encoded string**: controller `ip` and `name` |
 
 While the heartbeat answer has `audit_content` `{"on": true, "max": <bytes>}` (docs/design-audit-export.md),
-the device adds `content` (the text, cut to `max` bytes at a character boundary; for `type` 1 in
-RTF or HTML the data in that format) and `content_truncated`. When the body would exceed the
-api-server's 2 MiB limit, it sends the record without `content` and with `content_dropped: true`.
-The api-server stores the record as before and never the text: it passes the text to the audit
-export as a `rustdesk.audit.clipboard.content` record (docs/audit-export.md).
+the device adds `content` (the transferred text; from older devices, `type` 1 can be RTF or HTML
+data) and `content_truncated`. `max` is the SIEM payload limit. The device cuts the text at a
+character boundary so that the JSON-encoded call fits `max` (at most 2 MiB), and sets
+`content_truncated`. Older devices can send `content_dropped: true` without `content`; the
+api-server accepts it and logs the guid. The api-server stores the record as before and never the
+text: it passes the text to the audit export as a `rustdesk.audit.clipboard.content` record
+(docs/audit-export.md).
 
 - Transport: §2 (signed device call, `nonce` deduplication, response contract §2.3).
 - Server: store; attribute the controller user through the connection as for §5.

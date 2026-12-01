@@ -63,7 +63,7 @@ impl AuditExportStore {
         self.db.put_setting(LAST_TEST, &serde_json::to_string(t).ok()?).await
     }
 
-    /// Stores the kinds and content settings; never starts or stops sending.
+    /// Stores the content and payload settings; never starts or stops sending.
     pub async fn save_settings(&self, s: &AuditExportSettings) -> Option<(AuditExportSettings, AuditExportSettings)> {
         let old = self.config().await?.settings;
         let whole = AuditExportConfig { settings: *s, ..Default::default() };

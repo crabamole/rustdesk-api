@@ -7,7 +7,8 @@
 The api-server sends audit records to the customer's SIEM as they happen, through the
 OpenTelemetry protocol (OTLP). Any SIEM that takes OTLP through an OpenTelemetry Collector can
 receive them (Splunk through the Collector's HEC exporter, Elastic, Microsoft Sentinel, Grafana
-Loki, and others). An administrator chooses which kinds of audit records go out.
+Loki, and others). Every kind of audit record goes out. A SIEM or an OpenTelemetry Collector can
+filter records it does not want.
 
 Optionally, the text of clipboard transfers goes out too, in both directions. The api-server never
 stores that text. It passes the text through to the export and forgets it.
@@ -105,16 +106,18 @@ the contract that SIEM mappings are written against.
     (best effort). It answers "who copied what, where, when" alone; no join is needed.
 - A metadata record without its content record means the content was lost.
 - The text is only in the body, never in an attribute.
-- The device adds `content` (cut to the content cap at a character boundary) and
-  `content_truncated` to its clipboard audit call, for `type` 1 and `type` 2. For `type` 1 in RTF
-  or HTML, `content` is the received data in that format, and `format` says which. If the request
-  body would exceed the api-server's 2 MiB JSON limit, the device sends the record without
-  content and sets `content_dropped`.
+- The device adds `content` (the text that was transferred; the device policy
+  `clipboard-text-max-size` limits the transfer) and `content_truncated` to its clipboard audit
+  call, for `type` 1 and `type` 2. The clipboard is plain text, so `format` is `text`; from older
+  devices, `type` 1 can be RTF or HTML data, and `format` says which. The device cuts the text at a character boundary so that
+  the JSON-encoded call fits the SIEM payload limit (the heartbeat's `max`), and then sets
+  `content_truncated`. The limit is at most 2 MiB, so the call always fits the api-server. The device never drops content.
+- If the SIEM payload limit got smaller after a device's last heartbeat, the api-server cuts a content record's text at a character boundary so that the record fits; `content_truncated` is then true.
 - The api-server stores the metadata row as today and never the text. It puts the content record
   in a memory queue of at most 16 MiB in the replica that received the call, and that replica
   sends it at once. When the queue is full, or after 3 failed tries, the record is dropped and
-  the api-server logs one line with the guid (never the text). A call with `content_dropped`
-  also gives that log line.
+  the api-server logs one line with the guid (never the text). Older devices can send
+  `content_dropped` (content left out); the api-server logs one line with the guid.
 - Content is never sent later: it was never stored. Content written while the export is stopped,
   or before content was turned on, never goes out.
 
@@ -126,7 +129,7 @@ the contract that SIEM mappings are written against.
   stored position.
 - Each table has a position: a time and a guid. The exporter reads
   `WHERE (created_at, guid) > ($t, $guid) AND created_at < $limit ORDER BY created_at, guid`,
-  for the kinds that are on, in batches of up to 500 records or 1 MiB. Each table gets an index
+  for every kind, in batches of up to 500 records or the payload limit (below). Each table gets an index
   on `(created_at, guid)`.
 - `$limit` keeps a late commit from being passed. `created_at` is the transaction start, and a row
   is visible only after its commit, so a row with an earlier `created_at` can appear after the
@@ -140,7 +143,8 @@ the contract that SIEM mappings are written against.
   up to 60 seconds of records with the same guids (at-least-once delivery).
 - On an error the exporter retries with backoff from 1 s to 5 min. The position does not move,
   so nothing is lost. The console shows the error.
-- A kind that is off is skipped as its position moves on; turning it on sends its rows from then.
+- A record larger than the payload limit goes alone in its own request. If the receiver refuses
+  it, the normal retry applies and the console shows the failure.
 - While the export is started and an endpoint is configured, the retention purge never deletes
   rows at or after a table's export position, so rows are not lost while the export is Failing. A connection is deleted
   only when all its events are before the position. The console shows that the
@@ -162,18 +166,18 @@ content. An export started before the endpoint was removed holds nothing; the co
 Stop for it. The destination is in the chart so that a console administrator cannot redirect audit
 data, and because it goes with the Secret. The chart also sets `POD_NAME` (Downward API).
 
-**Console** (Audit log → Export; administrators only):
+**Console** (Server settings → Export; administrators only):
 
 ```
 Endpoint   https://otel-collector.example:4318 (from the chart)   [ Send test record ]
            Last test: 2026-12-01 10:02 — OK (HTTP 200, 120 ms)
-Send       [x] Connections [x] Files [x] Logins [ ] Alarms [x] Console [x] Clipboard
-           [ ] Clipboard content   Content cap [ 64 ] KiB             [ Save settings ]
+           [ ] Clipboard content   SIEM payload limit [ 1024 ] KiB     [ Save settings ]
 State      Sending — position 2026-12-01 10:05, 3 s behind   [ Stop export ] [ Export from… ]
 ```
 
-- "Save settings" stores the kinds and the content settings. It never starts or stops sending.
-- The content cap is 1 to 1024 KiB, default 64.
+- "Save settings" stores Clipboard content and the payload limit. It never starts or stops sending.
+- SIEM payload limit: the largest OTLP request the api-server sends, 16 to 2048 KiB, default 1024.
+  It applies to every record kind and is measured before gzip.
 - "Start export…" (when stopped) opens a dialog:
   - "Continue from <position>" (default when an earlier position exists): no gap.
   - "From now" (default on the first start): skips rows written while stopped.
@@ -191,12 +195,13 @@ State      Sending — position 2026-12-01 10:05, 3 s behind   [ Stop export ] [
 
 | key | value |
 |---|---|
-| `audit_export` | kinds, content on/off, content cap, state |
+| `audit_export` | content on/off, payload limit, state |
 | `audit_export_position` | one position per table under `kinds`: `{"kinds":{"conn":{"t":"…","guid":"…"},…},…}`, plus the run state every replica shows: `epoch`, `through`, `failing_since`, `last_error` |
 | `audit_export_last_test` | time and result of the last test |
 
 **Device:** the heartbeat reply gets a field `audit_content`, for example
-`{"on":true,"max":65536}`. A missing field means off. The api-server sends "on" only while an
+`{"on":true,"max":1048576}`. `max` is the SIEM payload limit in bytes. The device and the
+api-server also have a fixed 2 MiB limit per request. A missing field means off. The api-server sends "on" only while an
 endpoint is configured, the export is started and content is on. Each replica keeps this value in
 memory and reads it again from `settings` every 30 seconds, so a heartbeat does not read the
 database for it; a change reaches devices within 30 seconds plus one heartbeat. Content that
@@ -211,7 +216,7 @@ or the export is stopped (also when `settings` cannot be read).
 Administrators only:
 
 - `GET /api/audit/export`: settings, state, position, lag, last error, last test.
-- `PUT /api/audit/export/settings`: kinds, content, cap.
+- `PUT /api/audit/export/settings`: `content` and `payload_kib`.
 - `POST /api/audit/export/start`: `{"from":"continue"|"now"|"<RFC 3339 time>"}`. While
   sending, a time moves the position ("Export from…").
 - `POST /api/audit/export/stop`.
@@ -243,7 +248,7 @@ Administrators only:
   mapping against `docs/audit-export.md`.
 - Older devices send no content.
 - RTF or HTML clipboard data that is not UTF-8 is sent with replacement characters (U+FFFD), and
-  `content_truncated` can then be true although the raw data was within the cap.
+  `content_truncated` can then be true although the raw data was not cut.
 
 ## Version Pairing
 

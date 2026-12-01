@@ -9,63 +9,49 @@ use serde::{Deserialize, Serialize};
 
 use crate::retention::AuditKind;
 
-pub const MIN_CONTENT_CAP_KIB: u32 = 1;
-pub const MAX_CONTENT_CAP_KIB: u32 = 1024;
-pub const DEFAULT_CONTENT_CAP_KIB: u32 = 64;
+pub const MIN_PAYLOAD_KIB: u32 = 16;
+pub const MAX_PAYLOAD_KIB: u32 = 2048;
+pub const DEFAULT_PAYLOAD_KIB: u32 = 1024;
 
-/// Which kinds go out; a kind missing in stored JSON is on.
+/// The stored export settings. Unknown fields are ignored, so settings stored by earlier builds still read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
-pub struct ExportKinds {
-    pub conn: bool,
-    pub file: bool,
-    pub login: bool,
-    pub alarm: bool,
-    pub clipboard: bool,
-    pub console: bool,
-}
-
-impl Default for ExportKinds {
-    fn default() -> Self {
-        Self { conn: true, file: true, login: true, alarm: true, clipboard: true, console: true }
-    }
-}
-
-impl ExportKinds {
-    pub fn get(&self, kind: AuditKind) -> bool {
-        match kind {
-            AuditKind::Conn => self.conn, AuditKind::File => self.file, AuditKind::Login => self.login,
-            AuditKind::Alarm => self.alarm, AuditKind::Clipboard => self.clipboard, AuditKind::Console => self.console,
-        }
-    }
-}
-
-/// What "Save settings" stores: the kinds and the clipboard content settings. Body of `PUT /api/audit/export/settings`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(default, deny_unknown_fields)]
 pub struct AuditExportSettings {
-    pub kinds: ExportKinds,
     /// Clipboard text goes out too (best effort, never stored).
     pub content: bool,
-    /// Content cap in KiB, 1 to 1024.
-    pub content_cap_kib: u32,
+    /// The largest OTLP request the receiver accepts, in KiB (16 to 2048).
+    pub payload_kib: u32,
 }
 
 impl Default for AuditExportSettings {
     fn default() -> Self {
-        Self { kinds: ExportKinds::default(), content: false, content_cap_kib: DEFAULT_CONTENT_CAP_KIB }
+        Self { content: false, payload_kib: DEFAULT_PAYLOAD_KIB }
     }
 }
 
 impl AuditExportSettings {
-    pub fn validate(&self) -> Result<(), String> {
-        if !(MIN_CONTENT_CAP_KIB..=MAX_CONTENT_CAP_KIB).contains(&self.content_cap_kib) {
-            return Err(format!(
-                "content_cap_kib: {} is out of range ({MIN_CONTENT_CAP_KIB} to {MAX_CONTENT_CAP_KIB})",
-                self.content_cap_kib
-            ));
+    /// The payload limit in bytes; a stored value out of range counts as the nearest bound.
+    pub fn payload_bytes(&self) -> usize {
+        self.payload_kib.clamp(MIN_PAYLOAD_KIB, MAX_PAYLOAD_KIB) as usize * 1024
+    }
+}
+
+/// Body of `PUT /api/audit/export/settings`.
+#[derive(Debug, Clone, Copy, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AuditExportSettingsUpdate {
+    /// Clipboard text goes out too (best effort, never stored).
+    pub content: bool,
+    /// The largest OTLP request the receiver accepts, in KiB (16 to 2048).
+    pub payload_kib: u32,
+}
+
+impl AuditExportSettingsUpdate {
+    pub fn validate(&self) -> Result<AuditExportSettings, String> {
+        if !(MIN_PAYLOAD_KIB..=MAX_PAYLOAD_KIB).contains(&self.payload_kib) {
+            return Err(format!("payload_kib: {} is out of range ({MIN_PAYLOAD_KIB} to {MAX_PAYLOAD_KIB})", self.payload_kib));
         }
-        Ok(())
+        Ok(AuditExportSettings { content: self.content, payload_kib: self.payload_kib })
     }
 }
 
@@ -199,15 +185,22 @@ mod tests {
     }
 
     #[test]
-    fn settings_default_and_cap_range() {
+    fn settings_read_old_json_and_the_body_takes_content_and_payload() {
         let s = AuditExportSettings::default();
-        assert!(s.kinds.get(AuditKind::Alarm) && !s.content && s.content_cap_kib == 64);
-        assert!(AuditExportSettings { content_cap_kib: 0, ..s }.validate().is_err());
-        assert!(AuditExportSettings { content_cap_kib: 1025, ..s }.validate().is_err());
-        assert!(AuditExportSettings { content_cap_kib: 1024, ..s }.validate().is_ok());
-        let stored: AuditExportConfig = serde_json::from_str(r#"{"settings":{"kinds":{"alarm":false}},"running":true}"#).unwrap();
-        assert!(!stored.settings.kinds.get(AuditKind::Alarm) && stored.settings.kinds.get(AuditKind::Conn), "a missing kind is on");
-        assert!(serde_json::from_str::<AuditExportSettings>(r#"{"kinds":{},"contnet":true}"#).is_err(), "typos are refused");
+        assert!(!s.content && s.payload_kib == 1024 && s.payload_bytes() == 1024 * 1024);
+        let stored: AuditExportConfig = serde_json::from_str(
+            r#"{"settings":{"kinds":{"alarm":false},"content":true,"content_cap_kib":128},"running":true,"epoch":2}"#).unwrap();
+        assert_eq!((stored.settings, stored.running, stored.epoch), (AuditExportSettings { content: true, payload_kib: 1024 }, true, 2),
+            "settings of an earlier build still read");
+        assert_eq!(AuditExportSettings { content: false, payload_kib: 0 }.payload_bytes(), 16 * 1024, "a hand-edited value counts as the nearest bound");
+        let body: AuditExportSettingsUpdate = serde_json::from_str(r#"{"content":true,"payload_kib":2048}"#).unwrap();
+        assert_eq!(body.validate(), Ok(AuditExportSettings { content: true, payload_kib: 2048 }));
+        for kib in [15, 2049] {
+            assert!(AuditExportSettingsUpdate { content: false, payload_kib: kib }.validate().unwrap_err().starts_with("payload_kib:"), "{kib}");
+        }
+        for bad in [r#"{"content":true}"#, r#"{"content":true,"payload_kib":64,"content_cap_kib":64}"#, r#"{"kinds":{},"content":true,"payload_kib":64}"#] {
+            assert!(serde_json::from_str::<AuditExportSettingsUpdate>(bad).is_err(), "{bad}");
+        }
     }
 
     #[test]

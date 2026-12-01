@@ -1102,19 +1102,19 @@ async fn audit_export_get(
 
 /// # Save audit export settings
 ///
-/// Admin-only. The kinds that go out and the clipboard content settings (cap 1 to 1024 KiB); never
-/// starts or stops sending. Logged to the console log (iop 33).
+/// Admin-only. Whether clipboard content goes out too, and the payload limit (16 to 2048 KiB);
+/// never starts or stops sending. Logged to the console log (iop 33).
 #[openapi(tag = "audit")]
 #[put("/api/audit/export/settings", format = "application/json", data = "<request>")]
 async fn audit_export_settings_put(
     state: &State<ApiState>,
     export: &State<audit_export::AuditExport>,
     user: AuthenticatedAdmin,
-    request: Json<utils::audit_export::AuditExportSettings>,
+    request: Json<utils::audit_export::AuditExportSettingsUpdate>,
 ) -> Result<Json<utils::audit_export::AuditExportResponse>, (Status, String)> {
-    request.validate().map_err(|e| (Status::BadRequest, e))?;
+    let settings = request.validate().map_err(|e| (Status::BadRequest, e))?;
     let store = state.audit_export_store();
-    let (old, new) = store.save_settings(&request).await.ok_or((Status::InternalServerError, "cannot save the export settings".to_string()))?;
+    let (old, new) = store.save_settings(&settings).await.ok_or((Status::InternalServerError, "cannot save the export settings".to_string()))?;
     state
         .log_console(Some(&user.info.user_id), utils::console_log::TYP_AUDIT, utils::console_log::IOP_UPDATE_AUDIT_EXPORT, serde_json::json!({ "old": old, "new": new }))
         .await;
