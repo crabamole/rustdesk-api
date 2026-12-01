@@ -757,9 +757,20 @@ impl ApiState {
                     "nonce": request.nonce,
                     "ip": request.ip,
                 });
+                // Resolved before the insert: the open event carries the user, nothing updates it later.
+                let user = match request.conn_audit_ref.as_deref().filter(|r| !r.is_empty()) {
+                    Some(conn_ref) => {
+                        let user = self.resolve_audit_conn_ref(conn_ref, id).await;
+                        if user.is_none() {
+                            log::debug!("audit_conn: unknown conn_audit_ref");
+                        }
+                        user
+                    }
+                    None => None,
+                };
                 let guid = uuid::Uuid::new_v4();
                 if !self.db
-                    .insert_audit_conn(guid.as_bytes(), None, id.as_bytes(), None, request.note.as_deref(), &info.to_string())
+                    .insert_audit_conn(guid.as_bytes(), id.as_bytes(), user.as_deref(), request.note.as_deref(), &info.to_string())
                     .await?
                 {
                     // Another pod stored this record first.
@@ -767,19 +778,11 @@ impl ApiState {
                 }
                 // conn_id restarts with the RustDesk process, so an older open row with this key is a dead session.
                 self.db.end_open_audit_conns(id, uuid, conn_id, guid.as_bytes()).await?;
-                if let Some(conn_ref) = request.conn_audit_ref.as_deref().filter(|r| !r.is_empty()) {
-                    match self.resolve_audit_conn_ref(conn_ref, id).await {
-                        // The row is already stored; a failed attribution update must not make the
-                        // client retry (it would just hit find_audit_conn_by_nonce and never retry this).
-                        Some(user) => { self.db.set_audit_conn_user(guid.as_bytes(), &user).await; }
-                        None => log::debug!("audit_conn: unknown conn_audit_ref"),
-                    }
-                }
                 Some(())
             }
             // close carries neither the new record's nonce nor a conn_audit_ref.
             "close" => match self.db.find_open_audit_conn(id, uuid, conn_id).await {
-                Some(guid) => self.db.update_audit_conn_end_time(&guid).await,
+                Some(guid) => self.db.close_audit_conn(&guid, "device").await,
                 None => Some(()),
             },
             // Menu note from the viewer (spec §4): no action, uuid, peer or type.
@@ -805,7 +808,7 @@ impl ApiState {
                         // keeps a retry that reaches another pod from adding a second row.
                         let guid = uuid::Uuid::new_v4().as_bytes().to_vec();
                         let info = serde_json::json!({ "id": id, "uuid": uuid, "conn_id": conn_id, "nonce": request.nonce });
-                        if !self.db.insert_audit_conn(&guid, None, id.as_bytes(), None, None, &info.to_string()).await? {
+                        if !self.db.insert_audit_conn(&guid, id.as_bytes(), None, None, &info.to_string()).await? {
                             return Some(());
                         }
                         guid
@@ -818,6 +821,8 @@ impl ApiState {
                     "primary_auth": request.primary_auth,
                     "two_factor": request.two_factor,
                 });
+                // The nonce makes a retried authorized record on another pod add no second event.
+                patch["nonce"] = request.nonce.clone().into();
                 // Copied, not joined at read time: the record keeps the machine as it was during the session.
                 if let Some((hostname, os, login_ip)) = self.viewer_machine(id, uuid, conn_id, peer.first()).await {
                     patch["peer_hostname"] = hostname.into();
@@ -2150,6 +2155,24 @@ mod tests {
         assert_eq!(rows[0].conn_type, Some(0));
         state.audit_conn(&close_record("dev1", "dXVpZA==", 5, "c")).await.unwrap();
         assert!(state.db.audit_conn_rows("dev1").await[0].end_time.is_some());
+    }
+
+    #[tokio::test]
+    async fn audit_conn_writes_one_event_per_record() {
+        let state = audit_state().await;
+        state.audit_conn(&new_record(17, "ev-new")).await.unwrap();
+        state.audit_conn(&conn_record(
+            r#"{"peer":["viewer1","bob"],"type":0,"id":"dev1","uuid":"dXVpZA==","conn_id":17,"session_id":5,"nonce":"ev-auth"}"#,
+        )).await.unwrap();
+        state.audit_conn(&conn_record(r#"{"id":"dev1","session_id":5,"note":"done"}"#)).await.unwrap();
+        state.audit_conn(&close_record("dev1", "dXVpZA==", 17, "ev-close")).await.unwrap();
+        let actions: Vec<String> = sqlx::query_scalar("SELECT action FROM audit_conn_event ORDER BY created_at")
+            .fetch_all(state.db.pool_for_test()).await.unwrap();
+        assert_eq!(actions, ["open", "authorized", "note", "close"]);
+        let rows = state.db.audit_conn_rows("dev1").await;
+        assert_eq!(rows.len(), 1);
+        assert_eq!((rows[0].conn_type, rows[0].local.as_deref(), rows[0].note.as_deref()), (Some(0), Some(&b"viewer1"[..]), Some("done")));
+        assert!(rows[0].end_time.is_some());
     }
 
     #[tokio::test]

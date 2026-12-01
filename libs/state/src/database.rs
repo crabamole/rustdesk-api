@@ -1897,23 +1897,22 @@ impl Database {
         Some(())
     }
 
-    /// `Some(false)`: a row with this record's nonce exists already.
+    /// The connection's `open` event. `Some(false)`: an `open` event with this record's nonce exists already.
     pub async fn insert_audit_conn(
         &self,
         guid: &[u8],
-        conn_type: Option<i8>,
         remote: &[u8],
-        local: Option<&[u8]>,
+        user: Option<&[u8]>,
         note: Option<&str>,
         info: &str,
     ) -> Option<bool> {
         let res = execute_async_commit(&self.pool, sqlx::query(
-            "INSERT INTO audit_conn (guid, type, remote, local, note, info) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING",
+            "INSERT INTO audit_conn_event (guid, conn_guid, action, remote, \"user\", note, info) \
+             VALUES ($1, $1, 'open', $2, $3, $4, $5) ON CONFLICT DO NOTHING",
         )
         .bind(guid)
-        .bind(conn_type.map(|t| t as i16))
         .bind(remote)
-        .bind(local)
+        .bind(user)
         .bind(note)
         .bind(info)
         )
@@ -1924,7 +1923,7 @@ impl Database {
 
     #[cfg(any(test, feature = "test-util"))]
     pub(crate) async fn audit_conn_rows(&self, remote: &str) -> Vec<AuditConnRow> {
-        sqlx::query("SELECT type, local, end_time, info, note FROM audit_conn WHERE remote = $1 ORDER BY created_at")
+        sqlx::query("SELECT type, local, end_time::text AS end_time, info::text AS info, note FROM audit_conn_state WHERE remote = $1 ORDER BY created_at")
             .bind(remote.as_bytes())
             .fetch_all(&self.pool)
             .await
@@ -1940,29 +1939,31 @@ impl Database {
             .collect()
     }
 
-    pub async fn update_audit_conn_end_time(&self, guid: &[u8]) -> Option<()> {
-        let now_expr = "to_char(NOW(), 'YYYY-MM-DD HH24:MI:SS.MS')";
-        let sql = format!(
-            "UPDATE audit_conn SET end_time = {} WHERE guid = $1",
-            now_expr
-        );
-        execute_async_commit(&self.pool, sqlx::query(&sql)
-            .bind(guid)
-            )
-            .await
-            .ok()?;
+    /// Ends a connection: its `close` event; a connection closed already keeps its first close.
+    pub async fn close_audit_conn(&self, guid: &[u8], reason: &str) -> Option<()> {
+        execute_async_commit(&self.pool, sqlx::query(
+            "INSERT INTO audit_conn_event (guid, conn_guid, action, info) VALUES ($1, $2, 'close', $3) ON CONFLICT DO NOTHING",
+        )
+        .bind(Uuid::new_v4().as_bytes().to_vec())
+        .bind(guid)
+        .bind(serde_json::json!({ "reason": reason }).to_string())
+        )
+        .await
+        .ok()?;
         Some(())
     }
 
     /// Spec §4: the random session id is the viewer's only proof of participation.
     pub async fn set_audit_conn_note_by_session(&self, id: &str, session_id: u64, note: &str) -> Option<()> {
         let res = execute_async_commit(&self.pool, sqlx::query(
-            "UPDATE audit_conn SET note = $3 WHERE guid = (SELECT guid FROM audit_conn \
-             WHERE remote = $1 AND info::jsonb->>'session_id' = $2 ORDER BY created_at DESC LIMIT 1)",
+            "INSERT INTO audit_conn_event (guid, conn_guid, action, note) \
+             SELECT $4, s.guid, 'note', $3 FROM audit_conn_state s \
+             WHERE s.remote = $1 AND s.info->>'session_id' = $2 ORDER BY s.created_at DESC LIMIT 1",
         )
         .bind(id.as_bytes())
         .bind(session_id.to_string())
         .bind(note)
+        .bind(Uuid::new_v4().as_bytes().to_vec())
         )
         .await
         .map_err(|e| log::error!("set_audit_conn_note_by_session error: {e:?}"))
@@ -1979,8 +1980,8 @@ impl Database {
         caller: &[u8],
     ) -> Option<Vec<u8>> {
         sqlx::query(
-            "SELECT guid FROM audit_conn WHERE remote = $1 AND type = $2 AND end_time IS NULL \
-             AND info::jsonb->>'session_id' = $3 AND (\"user\" IS NULL OR \"user\" = $4) \
+            "SELECT guid FROM audit_conn_state WHERE remote = $1 AND type = $2 AND end_time IS NULL \
+             AND info->>'session_id' = $3 AND (\"user\" IS NULL OR \"user\" = $4) \
              ORDER BY created_at DESC LIMIT 1",
         )
         .bind(id.as_bytes())
@@ -1996,17 +1997,22 @@ impl Database {
     }
 
     pub async fn set_audit_conn_note_by_guid(&self, guid: &[u8], note: &str, caller: &[u8]) -> Result<bool, sqlx::Error> {
-        let res = execute_async_commit(&self.pool, sqlx::query("UPDATE audit_conn SET note = $2 WHERE guid = $1 AND (\"user\" IS NULL OR \"user\" = $3)")
+        let res = execute_async_commit(&self.pool, sqlx::query(
+            "INSERT INTO audit_conn_event (guid, conn_guid, action, note) \
+             SELECT $4, s.guid, 'note', $2 FROM audit_conn_state s \
+             WHERE s.guid = $1 AND (s.\"user\" IS NULL OR s.\"user\" = $3)",
+        )
             .bind(guid)
             .bind(note)
             .bind(caller)
+            .bind(Uuid::new_v4().as_bytes().to_vec())
             )
             .await?;
         Ok(res.rows_affected() > 0)
     }
 
     pub async fn find_audit_conn_by_nonce(&self, nonce: &str) -> Option<Vec<u8>> {
-        sqlx::query("SELECT guid FROM audit_conn WHERE info::jsonb->>'nonce' = $1 LIMIT 1")
+        sqlx::query("SELECT guid FROM audit_conn_event WHERE action = 'open' AND info::jsonb->>'nonce' = $1 LIMIT 1")
             .bind(nonce)
             .fetch_optional(&self.pool)
             .await
@@ -2018,8 +2024,8 @@ impl Database {
     /// The most recent open row of one connection; `conn_id` alone repeats after the client restarts.
     pub async fn find_open_audit_conn(&self, id: &str, uuid: &str, conn_id: i64) -> Option<Vec<u8>> {
         sqlx::query(
-            "SELECT guid FROM audit_conn WHERE remote = $1 AND end_time IS NULL \
-             AND info::jsonb->>'uuid' = $2 AND (info::jsonb->>'conn_id')::bigint = $3 \
+            "SELECT guid FROM audit_conn_state WHERE remote = $1 AND end_time IS NULL \
+             AND info->>'uuid' = $2 AND (info->>'conn_id')::bigint = $3 \
              ORDER BY created_at DESC LIMIT 1",
         )
         .bind(id.as_bytes())
@@ -2034,9 +2040,11 @@ impl Database {
 
     pub async fn end_open_audit_conns(&self, id: &str, uuid: &str, conn_id: i64, except: &[u8]) -> Option<()> {
         execute_async_commit(&self.pool, sqlx::query(
-            "UPDATE audit_conn SET end_time = to_char(NOW(), 'YYYY-MM-DD HH24:MI:SS.MS') \
-             WHERE remote = $1 AND end_time IS NULL \
-             AND info::jsonb->>'uuid' = $2 AND (info::jsonb->>'conn_id')::bigint = $3 AND guid <> $4",
+            "INSERT INTO audit_conn_event (guid, conn_guid, action, info) \
+             SELECT uuid_send(gen_random_uuid()), s.guid, 'close', '{\"reason\":\"replaced\"}' FROM audit_conn_state s \
+             WHERE s.remote = $1 AND s.end_time IS NULL \
+             AND s.info->>'uuid' = $2 AND (s.info->>'conn_id')::bigint = $3 AND s.guid <> $4 \
+             ON CONFLICT DO NOTHING",
         )
         .bind(id.as_bytes())
         .bind(uuid)
@@ -2052,10 +2060,12 @@ impl Database {
     /// (spec §10); rows younger than `grace_secs` may predate the heartbeat's snapshot.
     pub async fn end_audit_conns_not_alive(&self, id: &str, uuid: &str, alive: &[i64], grace_secs: i64) -> Option<()> {
         execute_async_commit(&self.pool, sqlx::query(
-            "UPDATE audit_conn SET end_time = to_char(NOW(), 'YYYY-MM-DD HH24:MI:SS.MS') \
-             WHERE remote = $1 AND end_time IS NULL AND info::jsonb->>'uuid' = $2 \
-             AND NOT ((info::jsonb->>'conn_id')::bigint = ANY($3)) \
-             AND created_at < NOW() - make_interval(secs => $4)",
+            "INSERT INTO audit_conn_event (guid, conn_guid, action, info) \
+             SELECT uuid_send(gen_random_uuid()), s.guid, 'close', '{\"reason\":\"not_alive\"}' FROM audit_conn_state s \
+             WHERE s.remote = $1 AND s.end_time IS NULL AND s.info->>'uuid' = $2 \
+             AND NOT ((s.info->>'conn_id')::bigint = ANY($3)) \
+             AND s.created_at < NOW() - make_interval(secs => $4) \
+             ON CONFLICT DO NOTHING",
         )
         .bind(id.as_bytes())
         .bind(uuid)
@@ -2068,7 +2078,7 @@ impl Database {
         Some(())
     }
 
-    /// Stores the `authorized` record: connection type, controller id, and `patch` merged into `info`.
+    /// Stores the `authorized` record as its own event: connection type, controller id and the `info` patch.
     pub async fn set_audit_conn_authorized(
         &self,
         guid: &[u8],
@@ -2077,8 +2087,10 @@ impl Database {
         patch: &str,
     ) -> Option<()> {
         execute_async_commit(&self.pool, sqlx::query(
-            "UPDATE audit_conn SET type = $2, local = $3, info = (info::jsonb || $4::jsonb)::text WHERE guid = $1",
+            "INSERT INTO audit_conn_event (guid, conn_guid, action, type, local, info) \
+             VALUES ($1, $2, 'authorized', $3, $4, $5) ON CONFLICT DO NOTHING",
         )
+        .bind(Uuid::new_v4().as_bytes().to_vec())
         .bind(guid)
         .bind(conn_type)
         .bind(controller_id.map(str::as_bytes))
@@ -2234,7 +2246,7 @@ impl Database {
     /// User of a connection's most recent row; file and alarm records carry no ref of their own.
     pub async fn audit_conn_user(&self, id: &str, uuid: &str, conn_id: i64) -> Option<Vec<u8>> {
         sqlx::query(
-            "SELECT \"user\" FROM audit_conn WHERE remote = $1 \
+            "SELECT \"user\" FROM audit_conn_event WHERE action = 'open' AND remote = $1 \
              AND info::jsonb->>'uuid' = $2 AND (info::jsonb->>'conn_id')::bigint = $3 \
              ORDER BY created_at DESC LIMIT 1",
         )
@@ -2247,17 +2259,6 @@ impl Database {
         .ok()??
         .try_get("user")
         .ok()
-    }
-
-    pub async fn set_audit_conn_user(&self, guid: &[u8], user: &[u8]) -> Option<()> {
-        execute_async_commit(&self.pool, sqlx::query("UPDATE audit_conn SET \"user\" = $2 WHERE guid = $1")
-            .bind(guid)
-            .bind(user)
-            )
-            .await
-            .map_err(|e| log::error!("set_audit_conn_user error: {e:?}"))
-            .ok()?;
-        Some(())
     }
 
     pub async fn insert_audit_alarm(
@@ -2821,12 +2822,12 @@ impl Database {
         Some((total, data))
     }
 
-    /// Marks an open connection row for disconnect, keeping the first request's time; None for an unknown guid.
+    /// Marks an open connection for disconnect, keeping the first request's time; None for an unknown guid.
     pub async fn audit_conn_disconnect(&self, guid: &[u8]) -> Option<utils::AuditConnTarget> {
         let row: (String, Option<i64>, Option<String>, Option<String>, bool) = sqlx::query_as(
-            "SELECT convert_from(a.remote, 'UTF8'), (a.info::jsonb->>'conn_id')::bigint, convert_from(a.local, 'UTF8'), \
+            "SELECT convert_from(a.remote, 'UTF8'), (a.info->>'conn_id')::bigint, convert_from(a.local, 'UTF8'), \
                u.name, a.end_time IS NOT NULL \
-             FROM audit_conn a LEFT JOIN \"user\" u ON u.guid = a.\"user\" WHERE a.guid = $1",
+             FROM audit_conn_state a LEFT JOIN \"user\" u ON u.guid = a.\"user\" WHERE a.guid = $1",
         )
         .bind(guid)
         .fetch_optional(&self.pool)
@@ -2836,7 +2837,12 @@ impl Database {
         let (device, conn_id, viewer, user, ended) = row;
         let mut marked = false;
         if !ended {
-            marked = sqlx::query("UPDATE audit_conn SET disconnect_at = now() WHERE guid = $1 AND end_time IS NULL AND disconnect_at IS NULL")
+            marked = sqlx::query(
+                "INSERT INTO audit_conn_event (guid, conn_guid, action) SELECT $1, $2, 'disconnect_request' \
+                 WHERE NOT EXISTS (SELECT 1 FROM audit_conn_event WHERE conn_guid = $2 AND action = 'close') \
+                 ON CONFLICT DO NOTHING",
+            )
+                .bind(Uuid::new_v4().as_bytes().to_vec())
                 .bind(guid)
                 .execute(&self.pool)
                 .await
@@ -2851,9 +2857,9 @@ impl Database {
     /// `conn_id`s of the device's open rows marked for disconnect that it still lists in `alive`.
     pub async fn audit_conns_to_disconnect(&self, id: &str, uuid: &str, alive: &[i64]) -> Vec<i64> {
         sqlx::query_scalar(
-            "SELECT (info::jsonb->>'conn_id')::bigint FROM audit_conn \
+            "SELECT (info->>'conn_id')::bigint FROM audit_conn_state \
              WHERE remote = $1 AND end_time IS NULL AND disconnect_at IS NOT NULL \
-             AND info::jsonb->>'uuid' = $2 AND (info::jsonb->>'conn_id')::bigint = ANY($3)",
+             AND info->>'uuid' = $2 AND (info->>'conn_id')::bigint = ANY($3)",
         )
         .bind(id.as_bytes())
         .bind(uuid)
@@ -2870,7 +2876,7 @@ impl Database {
              AND ($2::text IS NULL OR convert_from(a.remote, 'UTF8') LIKE $2) \
              AND ($3::smallint IS NULL OR a.type = $3)";
 
-        let total: i64 = sqlx::query_scalar(&format!("SELECT count(*) FROM audit_conn a {WHERE}"))
+        let total: i64 = sqlx::query_scalar(&format!("SELECT count(*) FROM audit_conn_state a {WHERE}"))
             .bind(&q.created_at)
             .bind(&q.pattern)
             .bind(q.conn_type)
@@ -2887,8 +2893,8 @@ impl Database {
                i->>'ip' AS ip, a.type, (i->>'primary_auth')::int AS primary_auth, (i->>'two_factor')::int AS two_factor, \
                i->>'session_id' AS session_id, (i->>'conn_id')::bigint AS conn_id, \
                extract(epoch FROM a.created_at)::bigint AS created_at, \
-               extract(epoch FROM a.end_time::timestamptz)::bigint AS end_time, a.note, a.disconnect_at IS NOT NULL AS disconnect_requested \
-             FROM audit_conn a CROSS JOIN LATERAL (SELECT a.info::jsonb AS i) j \
+               extract(epoch FROM a.end_time)::bigint AS end_time, a.note, a.disconnect_at IS NOT NULL AS disconnect_requested \
+             FROM audit_conn_state a CROSS JOIN LATERAL (SELECT a.info AS i) j \
              LEFT JOIN \"user\" u ON u.guid = a.\"user\" {WHERE} \
              ORDER BY a.created_at DESC LIMIT $4 OFFSET $5"
         ))
@@ -4218,50 +4224,44 @@ mod tests {
 
     db_test!(insert_audit_conn, |db| {
         let guid = Uuid::new_v4();
-        let info = r#"{"nonce":"test1","session_id":100}"#;
-        let result = db.insert_audit_conn(guid.as_bytes(), Some(0), b"peer1", None, None, info).await;
-        assert!(result.is_some());
+        let result = db.insert_audit_conn(guid.as_bytes(), b"peer1", None, None, r#"{"nonce":"test1","session_id":100}"#).await;
+        assert_eq!(result, Some(true));
     });
 
     db_test!(audit_conn_end_time, |db| {
         let guid = Uuid::new_v4();
-        let info = r#"{"nonce":"test2","session_id":200}"#;
-        db.insert_audit_conn(guid.as_bytes(), None, b"peer2", None, None, info).await;
-        let result = db.update_audit_conn_end_time(guid.as_bytes()).await;
-        assert!(result.is_some());
+        db.insert_audit_conn(guid.as_bytes(), b"peer2", None, None, r#"{"nonce":"test2","session_id":200}"#).await;
+        assert!(db.close_audit_conn(guid.as_bytes(), "device").await.is_some());
+        assert!(db.close_audit_conn(guid.as_bytes(), "device").await.is_some(), "a second close is no error");
+        assert!(db.audit_conn_rows("peer2").await[0].end_time.is_some());
     });
 
-    db_test!(find_active_audit_conn_match, |db| {
+    /// An open connection with an `authorized` event of type 0, as `find_active_audit_conn` needs.
+    async fn authorized_conn(db: &Database, remote: &[u8], info: &str, user: Option<&[u8]>) -> Uuid {
         let guid = Uuid::new_v4();
-        let info = r#"{"nonce":"test3","session_id":300}"#;
-        db.insert_audit_conn(guid.as_bytes(), Some(0), b"peer3", None, None, info).await;
-        let found = db.find_active_audit_conn("peer3", "300", 0, b"caller").await;
-        assert!(found.is_some());
-        assert_eq!(found.unwrap(), guid.as_bytes().to_vec());
+        db.insert_audit_conn(guid.as_bytes(), remote, user, None, info).await.unwrap();
+        db.set_audit_conn_authorized(guid.as_bytes(), Some(0), None, "{}").await.unwrap();
+        guid
+    }
+
+    db_test!(find_active_audit_conn_match, |db| {
+        let guid = authorized_conn(&db, b"peer3", r#"{"nonce":"test3","session_id":300}"#, None).await;
+        assert_eq!(db.find_active_audit_conn("peer3", "300", 0, b"caller").await, Some(guid.as_bytes().to_vec()));
     });
 
     db_test!(find_active_audit_conn_match_u64_session_id, |db| {
-        let guid = Uuid::new_v4();
-        let info = r#"{"nonce":"test_u64","session_id":18446744073709551615}"#;
-        db.insert_audit_conn(guid.as_bytes(), Some(0), b"peer_u64", None, None, info).await;
-        let found = db.find_active_audit_conn("peer_u64", "18446744073709551615", 0, b"caller").await;
-        assert_eq!(found, Some(guid.as_bytes().to_vec()));
+        let guid = authorized_conn(&db, b"peer_u64", r#"{"nonce":"test_u64","session_id":18446744073709551615}"#, None).await;
+        assert_eq!(db.find_active_audit_conn("peer_u64", "18446744073709551615", 0, b"caller").await, Some(guid.as_bytes().to_vec()));
     });
 
     db_test!(find_active_audit_conn_closed, |db| {
-        let guid = Uuid::new_v4();
-        let info = r#"{"nonce":"test4","session_id":400}"#;
-        db.insert_audit_conn(guid.as_bytes(), Some(0), b"peer4", None, None, info).await;
-        db.update_audit_conn_end_time(guid.as_bytes()).await;
-        let found = db.find_active_audit_conn("peer4", "400", 0, b"caller").await;
-        assert!(found.is_none());
+        let guid = authorized_conn(&db, b"peer4", r#"{"nonce":"test4","session_id":400}"#, None).await;
+        db.close_audit_conn(guid.as_bytes(), "device").await;
+        assert!(db.find_active_audit_conn("peer4", "400", 0, b"caller").await.is_none());
     });
 
     db_test!(find_active_audit_conn_other_user_is_hidden, |db| {
-        let guid = Uuid::new_v4();
-        let info = r#"{"nonce":"test5","session_id":500}"#;
-        db.insert_audit_conn(guid.as_bytes(), Some(0), b"peer5", None, None, info).await;
-        db.set_audit_conn_user(guid.as_bytes(), b"owner").await;
+        let guid = authorized_conn(&db, b"peer5", r#"{"nonce":"test5","session_id":500}"#, Some(b"owner")).await;
         assert_eq!(db.find_active_audit_conn("peer5", "500", 0, b"owner").await, Some(guid.as_bytes().to_vec()));
         assert_eq!(db.find_active_audit_conn("peer5", "500", 0, b"someone_else").await, None);
     });
@@ -4283,7 +4283,7 @@ mod tests {
     db_test!(find_audit_conn_by_nonce_match, |db| {
         let guid = Uuid::new_v4();
         let info = r#"{"nonce":"unique_nonce_1","session_id":500}"#;
-        db.insert_audit_conn(guid.as_bytes(), None, b"peer5", None, None, info).await;
+        db.insert_audit_conn(guid.as_bytes(), b"peer5", None, None, info).await;
         let found = db.find_audit_conn_by_nonce("unique_nonce_1").await;
         assert!(found.is_some());
         assert_eq!(found.unwrap(), guid.as_bytes().to_vec());
@@ -4606,33 +4606,34 @@ mod tests {
 
     db_test!(audit_nonce_is_stored_once, |db| {
         let info = r#"{"nonce":"dup"}"#;
-        assert_eq!(db.insert_audit_conn(Uuid::new_v4().as_bytes(), None, b"p", None, None, info).await, Some(true));
-        assert_eq!(db.insert_audit_conn(Uuid::new_v4().as_bytes(), None, b"p", None, None, info).await, Some(false));
+        assert_eq!(db.insert_audit_conn(Uuid::new_v4().as_bytes(), b"p", None, None, info).await, Some(true));
+        assert_eq!(db.insert_audit_conn(Uuid::new_v4().as_bytes(), b"p", None, None, info).await, Some(false));
         for _ in 0..2 {
             db.insert_audit_file(Uuid::new_v4().as_bytes(), b"p", None, 0, "/f", true, info, None).await.unwrap();
             db.insert_audit_alarm(Uuid::new_v4().as_bytes(), 0, info, None, None).await.unwrap();
         }
-        for table in ["audit_conn", "audit_file", "audit_alarm"] {
+        for table in ["audit_conn_event", "audit_file", "audit_alarm"] {
             assert_eq!(db.count_nonce_rows_for_test(table, "dup").await, 1, "{table}");
         }
         let empty = r#"{"nonce":""}"#;
         for _ in 0..2 {
-            assert_eq!(db.insert_audit_conn(Uuid::new_v4().as_bytes(), None, b"p", None, None, empty).await, Some(true));
+            assert_eq!(db.insert_audit_conn(Uuid::new_v4().as_bytes(), b"p", None, None, empty).await, Some(true));
         }
-        assert_eq!(db.count_nonce_rows_for_test("audit_conn", "").await, 2, "records without a nonce are not deduplicated");
+        assert_eq!(db.count_nonce_rows_for_test("audit_conn_event", "").await, 2, "records without a nonce are not deduplicated");
     });
 
     #[tokio::test]
     async fn audit_nonce_migration_keeps_duplicates_without_their_nonce() {
-        let db = bare_db().await;
-        sqlx::query("DROP INDEX audit_conn_nonce, audit_file_nonce, audit_alarm_nonce").execute(&db.pool).await.unwrap();
+        let (_, pool) = pool_migrated_before(13).await;
         for _ in 0..2 {
-            db.insert_audit_conn(Uuid::new_v4().as_bytes(), None, b"p", None, None, r#"{"nonce":"dup"}"#).await.unwrap();
+            sqlx::query("INSERT INTO audit_conn (guid, remote, info) VALUES (gen_random_uuid()::text::bytea, 'p'::bytea, '{\"nonce\":\"dup\"}')")
+                .execute(&pool).await.unwrap();
         }
-        sqlx::raw_sql(include_str!("../migrations/0013_audit_nonce_unique.sql")).execute(&db.pool).await.unwrap();
-        let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM audit_conn").fetch_one(&db.pool).await.unwrap();
+        sqlx::raw_sql(include_str!("../migrations/0013_audit_nonce_unique.sql")).execute(&pool).await.unwrap();
+        let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM audit_conn").fetch_one(&pool).await.unwrap();
         assert_eq!(rows, 2, "no audit row is deleted");
-        assert_eq!(db.count_nonce_rows_for_test("audit_conn", "dup").await, 1);
+        let kept: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM audit_conn WHERE info::jsonb->>'nonce' = 'dup'").fetch_one(&pool).await.unwrap();
+        assert_eq!(kept, 1);
     }
 
     #[tokio::test]
