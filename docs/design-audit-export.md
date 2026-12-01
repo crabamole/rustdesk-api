@@ -239,6 +239,8 @@ Administrators only:
 - No SIEM maps these records into its own security model by itself; the customer writes a small
   mapping against `docs/audit-export.md`.
 - Older devices send no content.
+- RTF or HTML clipboard data that is not UTF-8 is sent with replacement characters (U+FFFD), and
+  `content_truncated` can then be true although the raw data was within the cap.
 
 ## Version Pairing
 
