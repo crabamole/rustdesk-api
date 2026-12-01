@@ -16,12 +16,39 @@ stores that text. It passes the text through to the export and forgets it.
 
 - Audit records are stored in six tables: `audit_conn`, `audit_file`, `audit_login`,
   `audit_alarm`, `audit_console`, `audit_clipboard` (`docs/audit-api-spec.md`).
+- `audit_conn` holds one row per connection, changed after insert: `authorized` sets type, peer
+  and authentication; the viewer's note, an administrator's disconnect request and `close` set
+  more columns. The other five tables are insert-only. The wire protocol (`docs/audit-api-spec.md`
+  §3) defines only the three POSTs, not how they are stored.
+- `created_at` is `timestamptz`, set at transaction start (`DEFAULT current_timestamp`).
 - The clipboard records hold sizes only (`type` 1 viewer → device, `type` 2 device → viewer).
 - The `settings (key, value)` table holds the retention policy and the last purge.
 - The retention purge runs on one replica, chosen with `pg_try_advisory_lock`.
 - The heartbeat reply already carries a server value that devices apply (`admission`).
 
 ## Design
+
+### Connection events (append-only)
+
+Every audit table becomes insert-only, so that one export method serves all kinds and a written
+audit row never changes.
+
+- A new table `audit_conn_event (guid, conn_guid, action, created_at, …)` gets one row per
+  event: `open` (the `new` POST), `authorized`, `note`, `disconnect_request`, `close` (the `close`
+  POST, or the server closing a connection that is no longer alive). Each row holds only the
+  fields of its event. `conn_guid` is the connection's guid; the first event (`open`) has
+  `guid` = `conn_guid`.
+- The connection state that the console and the lookups need (type, peer, user, note, start,
+  end, disconnect requested) is read from the events, with no second write: queries start from
+  the `open` events (indexed by time, so paging stays cheap) and join the other events of each
+  connection through an index on `(conn_guid, action, created_at)`. A later `note` replaces an
+  earlier one, as today.
+- The console list, the end-of-session note, the active-connection lookup, the disconnect
+  request and the stale close behave as today.
+- Migration: each existing `audit_conn` row becomes an `open` event (with its guid and
+  `created_at`), an `authorized` event if it has a type, a `note` event if it has a note, and a
+  `close` event at `end_time` if it has one. Then `audit_conn` is dropped.
+- The retention purge deletes a connection's events together, by the time of its `open` event.
 
 ### Transport
 
@@ -37,10 +64,12 @@ Each audit row is one `LogRecord`.
 
 - `event_name`: a fixed name per kind (catalogue below).
 - `time_unix_nano`: the row's `created_at`. `severity_number`: 9 (INFO).
-- Resource: `service.name` = `rustdesk-api`, `service.version`, `service.instance.id` (pod name).
+- Resource: `service.name` = `rustdesk-api`, `service.version`, `service.instance.id` (pod name,
+  from `POD_NAME`, which the chart sets through the Downward API; the host name when unset).
 - Attributes: few and flat, because some receivers index every attribute.
   - Semantic-convention names where they exist: `client.address`, `user.name`.
-  - `rustdesk.*` for the rest: `rustdesk.audit.guid`, `rustdesk.device.id`,
+  - `rustdesk.*` for the rest: `rustdesk.audit.guid`, `rustdesk.conn.guid` (connection events,
+    so a SIEM groups the events of one connection), `rustdesk.device.id`,
     `rustdesk.peer.id`, `rustdesk.ocsf.class_uid` (routing hint), and kind-specific fields such
     as `rustdesk.clipboard.direction` and `rustdesk.clipboard.size`.
   - Never clipboard content.
@@ -54,7 +83,7 @@ Each audit row is one `LogRecord`.
 
 | Kind (table) | `event_name` | Body |
 |---|---|---|
-| Connection (`audit_conn`) | `rustdesk.audit.conn` | OCSF 4001 Network Activity (open, close) |
+| Connection (`audit_conn_event`) | `rustdesk.audit.conn` | OCSF 4001 Network Activity: `open` 1 Open, `close` 2 Close; `authorized`, `note`, `disconnect_request` 99 Other with `activity_name` |
 | File (`audit_file`) | `rustdesk.audit.file` | OCSF 4010 Network File Activity |
 | Login (`audit_login`) | `rustdesk.audit.login` | OCSF 3002 Authentication |
 | Alarm (`audit_alarm`) | `rustdesk.audit.alarm` | OCSF 2004 Detection Finding |
@@ -76,7 +105,8 @@ the contract that SIEM mappings are written against.
 - A metadata record without its content record means the content was lost.
 - The text is only in the body, never in an attribute.
 - The device adds `content` (cut to the content cap at a character boundary) and
-  `content_truncated` to its clipboard audit call, for `type` 1 and `type` 2. If the request
+  `content_truncated` to its clipboard audit call, for `type` 1 and `type` 2. For `type` 1 in RTF
+  or HTML, `content` is the received data in that format, and `format` says which. If the request
   body would exceed the api-server's 2 MiB JSON limit, the device sends the record without
   content and sets `content_dropped`.
 - The api-server stores the metadata row as today and never the text. It puts the content record
@@ -88,17 +118,31 @@ the contract that SIEM mappings are written against.
 
 ### Delivery of metadata
 
-- One replica sends, chosen with `pg_try_advisory_lock` (as the retention purge). When it stops,
-  another replica takes over at the stored position.
+- One replica sends, chosen with `pg_try_advisory_lock`. The exporter holds the lock on its own
+  database connection for as long as it sends (the retention purge takes its lock per run). When
+  that replica stops, its connection closes, the lock frees, and another replica takes over at the
+  stored position.
 - Each table has a position: a time and a guid. The exporter reads
-  `WHERE (created_at, guid) > ($t, $guid) ORDER BY created_at, guid`, for the kinds that are on,
-  in batches of up to 500 records or 1 MiB.
+  `WHERE (created_at, guid) > ($t, $guid) AND created_at < $limit ORDER BY created_at, guid`,
+  for the kinds that are on, in batches of up to 500 records or 1 MiB. Each table gets an index
+  on `(created_at, guid)`.
+- `$limit` keeps a late commit from being passed. `created_at` is the transaction start, and a row
+  is visible only after its commit, so a row with an earlier `created_at` can appear after the
+  position has moved past it. Every row that is not yet committed has a `created_at` at or after
+  the start of its own open transaction, so the exporter reads only rows before
+  `min(now(), oldest xact_start)` of the api-server's open transactions in `pg_stat_activity`
+  (`application_name = 'rustdesk-api'`, which the pool sets; `state <> 'idle'`; not its own
+  session). Backups and manual sessions do not hold the export back. Measured: 0.14 ms.
 - After an HTTP 2xx, the position moves in memory. It is written to `settings` every 60 seconds
   while it moves, and on Stop and on a clean shutdown. After a crash the next exporter re-sends
   up to 60 seconds of records with the same guids (at-least-once delivery).
 - On an error the exporter retries with backoff from 1 s to 5 min. The position does not move,
   so nothing is lost. The console shows the error.
 - A kind that is off is skipped as its position moves on; turning it on sends its rows from then.
+- While the export is started, the retention purge never deletes rows at or after a table's
+  export position, so rows are not lost while the export is Failing. A connection is deleted
+  only when all its events are before the position. The console shows that the
+  purge is held, and since when.
 
 ### Settings
 
@@ -113,7 +157,7 @@ auditExport:
 
 Without `endpoint`, the export is off, the console shows "not configured", and devices never send
 content. The destination is in the chart so that a console administrator cannot redirect audit
-data, and because it goes with the Secret and the network egress rule.
+data, and because it goes with the Secret. The chart also sets `POD_NAME` (Downward API).
 
 **Console** (Audit log → Export; administrators only):
 
@@ -150,7 +194,12 @@ State      Sending — position 2026-12-01 10:05, 3 s behind   [ Stop export ] [
 
 **Device:** the heartbeat reply gets a field `audit_content`, for example
 `{"on":true,"max":65536}`. A missing field means off. The api-server sends "on" only while an
-endpoint is configured, the export is started and content is on.
+endpoint is configured, the export is started and content is on. Each replica keeps this value in
+memory and reads it again from `settings` every 30 seconds, so a heartbeat does not read the
+database for it; a change reaches devices within 30 seconds plus one heartbeat.
+
+**Dependencies** (api-server): `opentelemetry-proto` (message types), `prost` (encoding), `flate2`
+(gzip).
 
 ## API
 
@@ -179,6 +228,8 @@ Administrators only:
 - Content is best effort: it is lost when the queue is full, the endpoint is down, or the pod
   stops before sending. The metadata record still arrives.
 - Delivery of metadata is at least once: duplicates after a crash or after "Export from".
+- An api-server transaction that stays open holds the export back; the State row shows the lag.
+- While the export is Failing, the retention purge is held, so the audit tables grow.
 - The OCSF bodies follow 1.3; clipboard and role changes use our own map.
 - No SIEM maps these records into its own security model by itself; the customer writes a small
   mapping against `docs/audit-export.md`.
@@ -193,6 +244,12 @@ client release on devices. Metadata export works with any client.
 
 - Unit: one row of each kind to a `LogRecord`; position ordering (time plus guid); the content
   queue drops at its limit; the device cuts content at a character boundary.
+- Connection events: the console list, notes, the active lookup, disconnect and stale close give
+  the same results as before; the migration turns existing rows into events; no `UPDATE` on any
+  audit table remains.
+- Commit limit: a row inserted in a transaction that is still open is not sent, and is sent after
+  its commit although a later row was sent first.
+- Purge: rows at or after the export position stay while the export is started.
 - Integration (`make test`): a fake OTLP receiver checks start, stop, continue, "Export from";
   re-send after a forced restart; a 401 shown in the state; content only while on, and never in
   the database.
