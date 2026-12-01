@@ -372,6 +372,24 @@ fn body_text(r: &LogRecord, key: &str) -> Option<Av> {
 }
 
 #[rocket::async_test]
+async fn test_clipboard_content_after_a_stop_on_another_replica_is_ignored() {
+    let r = receiver().await;
+    let client = client_on(&fresh_db().await, Some(&r.url)).await;
+    let admin = login_admin(&client).await;
+    let state = client.rocket().state::<state::ApiState>().unwrap();
+    state.test_register_device("clip1", "Y2xpcDE=").await;
+    api(&client, &admin, "PUT", "/api/audit/export/settings", Some(r#"{"content":true}"#)).await;
+    api(&client, &admin, "POST", "/api/audit/export/start", Some(r#"{"from":"now"}"#)).await;
+    post_clipboard(&client, "n-r1", Some("secret-one")).await;
+    assert!(r.wait(|r| r.got("rustdesk.audit.clipboard.content").len() == 1).await);
+    // Stopped through the store, as another replica would: this replica's flag still says on.
+    state.audit_export_store().stop().await.unwrap();
+    post_clipboard(&client, "n-r2", Some("secret-two")).await;
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert_eq!(r.got("rustdesk.audit.clipboard.content").len(), 1, "content sent after the stop is ignored");
+}
+
+#[rocket::async_test]
 async fn test_clipboard_content_goes_out_only_while_on_and_is_never_stored() {
     let r = receiver().await;
     let client = client_on(&fresh_db().await, Some(&r.url)).await;

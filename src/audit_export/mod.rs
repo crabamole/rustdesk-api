@@ -93,12 +93,17 @@ impl AuditExport {
     }
 
     /// The content record of a stored clipboard row, while content is on: queued at once, never stored.
+    /// Reads the stored setting, not the cached flag, so a Stop on another replica counts at once.
     pub async fn content(&self, store: &AuditExportStore, guid: &[u8], request: &utils::AuditClipboardRequest) {
         if request.content_dropped {
             log::info!("audit content: the device sent none (over the request limit), guid {}", record::guid_text(guid));
         }
-        let Some(AuditContent { max, .. }) = self.flag.get() else { return };
         let (Some(text), Some(queue)) = (request.content.as_deref(), self.queue.get()) else { return };
+        let Some(config) = store.config().await else {
+            log::warn!("audit content: cannot read the export settings, content dropped, guid {}", record::guid_text(guid));
+            return;
+        };
+        let Some(max) = content_max(true, &config) else { return };
         let Some(row) = store.clipboard_row(guid).await else { return };
         let (text, cut) = content::cut(text, usize::try_from(max).unwrap_or(usize::MAX));
         queue.push(record::guid_text(guid), record::content_record(&row, text, request.content_truncated || cut));

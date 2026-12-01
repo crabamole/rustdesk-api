@@ -199,7 +199,9 @@ State      Sending — position 2026-12-01 10:05, 3 s behind   [ Stop export ] [
 `{"on":true,"max":65536}`. A missing field means off. The api-server sends "on" only while an
 endpoint is configured, the export is started and content is on. Each replica keeps this value in
 memory and reads it again from `settings` every 30 seconds, so a heartbeat does not read the
-database for it; a change reaches devices within 30 seconds plus one heartbeat.
+database for it; a change reaches devices within 30 seconds plus one heartbeat. Content that
+arrives in that time is checked against `settings` on each call and ignored once content is off
+or the export is stopped (also when `settings` cannot be read).
 
 **Dependencies** (api-server): `opentelemetry-proto` (message types), `prost` (encoding), `flate2`
 (gzip).
