@@ -124,10 +124,11 @@ impl AuditExportStore {
 }
 
 /// Per kind, the time before which the purge may delete: the export position while sending.
+/// Without an endpoint (`configured` false) nothing sends, so a started export holds nothing.
 /// `None`: cannot read the export state (the purge then deletes nothing).
-pub(crate) async fn export_holds(db: &Database) -> Option<Vec<(AuditKind, DateTime<Utc>)>> {
+pub(crate) async fn export_holds(db: &Database, configured: bool) -> Option<Vec<(AuditKind, DateTime<Utc>)>> {
     let store = AuditExportStore { db: db.clone() };
-    if !store.config().await?.running {
+    if !store.config().await?.running || !configured {
         return Some(Vec::new());
     }
     let positions = store.positions().await?.unwrap_or_default();

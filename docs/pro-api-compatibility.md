@@ -177,10 +177,10 @@ Upstream clients log in by polling `GET /api/oidc/auth-query`; that login is not
 | GET | /api/admission/webhook | ours; admin-only: `{"enabled", "url", "public_key"}` of the admission webhook |
 | GET | /api/audit/retention | ours; admin-only: `{"limits", "defaults", "last_purge"}`, days each audit log kind is kept (0 keeps every row) |
 | PUT | /api/audit/retention | ours; admin-only: body with any of `conn`, `file`, `login`, `alarm`, `clipboard`, `console` (0 or 7-3650 days); kinds left out keep their value; 400 for a value out of range; logged to the console log (iop 32); answers like GET |
-| GET | /api/audit/export | ours; admin-only: `{"endpoint", "settings", "state", "position", "lag_secs", "last_test", "purge_held"}` of the OTLP audit export; `state` is `not_configured`, `stopped`, `sending` or `failing` (`docs/audit-export.md`) |
+| GET | /api/audit/export | ours; admin-only: `{"endpoint", "settings", "state", "running", "position", "lag_secs", "last_test", "purge_held"}` of the OTLP audit export; `state` is `not_configured`, `stopped`, `sending` or `failing`; `running` is the console's Start, also without an endpoint (`docs/audit-export.md`) |
 | PUT | /api/audit/export/settings | ours; admin-only: body `{"kinds": {conn, file, login, alarm, clipboard, console}, "content", "content_cap_kib"}` (cap 1-1024); never starts or stops; 400 out of range; 422 unknown field; console log iop 33; answers like GET |
 | POST | /api/audit/export/start | ours; admin-only: `{"from": "continue"\|"now"\|"<RFC 3339>"}`; a time while sending moves the position (re-send, same guids); 409 without an endpoint or with nothing to continue; console log iop 34 (36 while sending); answers like GET |
-| POST | /api/audit/export/stop | ours; admin-only: stops sending, the position is kept; console log iop 35; answers like GET |
+| POST | /api/audit/export/stop | ours; admin-only: stops sending, the position is kept; works without an endpoint; console log iop 35; answers like GET |
 | POST | /api/audit/export/test | ours; admin-only: sends one `rustdesk.audit.test` record; `{"at", "ok", "status", "millis", "error"}`; 409 without an endpoint; console log iop 37 |
 | GET | /api/audits/login | admin-only login audit: one row per OIDC login that reached the callback, with its outcome; `user` (LIKE) and `outcome` filters, per audit-api-spec.md §9 |
 | GET | /api/viewers | admin-only paginated list of machines whose native client logged in through OIDC but never registered with hbbs; one row per machine and user, with the latest login address (`login_ip`) |

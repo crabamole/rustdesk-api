@@ -46,6 +46,14 @@ export interface AuditExportResponse {
     state: string;
 
     /**
+     * Started in the console; can be true while `not_configured` (the endpoint was removed), so Stop stays reachable.
+     *
+     * @type {boolean}
+     * @memberof AuditExportResponse
+     */
+    running: boolean;
+
+    /**
      * @type {ExportPositions}
      * @memberof AuditExportResponse
      */

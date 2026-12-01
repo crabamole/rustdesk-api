@@ -141,8 +141,8 @@ the contract that SIEM mappings are written against.
 - On an error the exporter retries with backoff from 1 s to 5 min. The position does not move,
   so nothing is lost. The console shows the error.
 - A kind that is off is skipped as its position moves on; turning it on sends its rows from then.
-- While the export is started, the retention purge never deletes rows at or after a table's
-  export position, so rows are not lost while the export is Failing. A connection is deleted
+- While the export is started and an endpoint is configured, the retention purge never deletes
+  rows at or after a table's export position, so rows are not lost while the export is Failing. A connection is deleted
   only when all its events are before the position. The console shows that the
   purge is held, and since when.
 
@@ -158,7 +158,8 @@ auditExport:
 ```
 
 Without `endpoint`, the export is off, the console shows "not configured", and devices never send
-content. The destination is in the chart so that a console administrator cannot redirect audit
+content. An export started before the endpoint was removed holds nothing; the console still shows
+Stop for it. The destination is in the chart so that a console administrator cannot redirect audit
 data, and because it goes with the Secret. The chart also sets `POD_NAME` (Downward API).
 
 **Console** (Audit log → Export; administrators only):

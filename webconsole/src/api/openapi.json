@@ -4121,6 +4121,7 @@
         "type": "object",
         "required": [
           "purge_held",
+          "running",
           "settings",
           "state"
         ],
@@ -4136,6 +4137,10 @@
           "state": {
             "description": "`not_configured`, `stopped`, `sending` or `failing`.",
             "type": "string"
+          },
+          "running": {
+            "description": "Started in the console; can be true while `not_configured` (the endpoint was removed), so Stop stays reachable.",
+            "type": "boolean"
           },
           "position": {
             "allOf": [

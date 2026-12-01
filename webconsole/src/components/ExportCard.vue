@@ -25,13 +25,13 @@
                         class="rounded-md bg-slate-600 px-4 py-2 text-white disabled:opacity-50">Save settings</button>
                 </div>
                 <p class="mt-3 text-sm" data-testid="export-state">State: {{ stateText }}</p>
-                <div v-if="info.endpoint" class="mt-2 flex gap-2">
+                <div v-if="info.endpoint || info.running" class="mt-2 flex gap-2">
                     <button v-if="info.state === 'stopped'" @click="openDialog" data-testid="export-start"
                         class="rounded-md bg-slate-600 px-4 py-2 text-white">Start export…</button>
                     <template v-else>
                         <button @click="stop" :disabled="busy" data-testid="export-stop"
                             class="rounded-md bg-slate-600 px-4 py-2 text-white disabled:opacity-50">Stop export</button>
-                        <button @click="openDialog" data-testid="export-from"
+                        <button v-if="info.endpoint" @click="openDialog" data-testid="export-from"
                             class="rounded-md bg-slate-600 px-4 py-2 text-white">Export from…</button>
                     </template>
                 </div>
@@ -92,7 +92,7 @@ const stateText = computed(() => {
     const i = info.value;
     if (!i) return '';
     switch (i.state) {
-        case 'not_configured': return 'Not configured (set auditExport.endpoint in the chart)';
+        case 'not_configured': return `Not configured (set auditExport.endpoint in the chart)${i.running ? '; still started: stop it' : ''}`;
         case 'stopped': return 'Stopped';
         case 'failing': return `Failing since ${when(i.position?.failing_since)}: ${i.position?.last_error ?? ''}`;
         default: return `Sending — position ${positionText.value}${i.lag_secs != null ? `, ${i.lag_secs} s behind` : ''}`;

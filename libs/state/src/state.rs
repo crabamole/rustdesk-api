@@ -1031,7 +1031,7 @@ impl ApiState {
 
     /// A handle the hourly task owns (`ApiState` is not `Clone`).
     pub fn audit_purger(&self) -> AuditPurger {
-        AuditPurger { db: self.db.clone() }
+        AuditPurger { db: self.db.clone(), export_configured: true }
     }
 
     /// The audit export's stored settings and position (docs/design-audit-export.md).
@@ -1059,9 +1059,15 @@ impl ApiState {
 #[derive(Clone)]
 pub struct AuditPurger {
     db: Database,
+    export_configured: bool,
 }
 
 impl AuditPurger {
+    /// Whether this replica has an audit export endpoint; without one a started export holds nothing.
+    pub fn with_export_configured(self, export_configured: bool) -> Self {
+        Self { export_configured, ..self }
+    }
+
     pub async fn run(&self, dry_run: bool) -> Result<Option<Vec<(utils::retention::AuditKind, u64)>>, String> {
         let r = match self.db.get_setting("audit_retention").await.ok_or("cannot read the retention policy")? {
             Some(v) => serde_json::from_str::<utils::retention::AuditRetention>(&v)
@@ -1071,7 +1077,7 @@ impl AuditPurger {
             None => utils::retention::AuditRetention::defaults(),
         };
         let limits: Vec<_> = utils::retention::AuditKind::ALL.iter().map(|&k| (k, r.days(k))).collect();
-        let holds = crate::audit_export::export_holds(&self.db).await.ok_or("audit purge: cannot read the audit export position")?;
+        let holds = crate::audit_export::export_holds(&self.db, self.export_configured).await.ok_or("audit purge: cannot read the audit export position")?;
         let Some(counts) = self.db.purge_audit(&limits, &holds, dry_run).await.map_err(|e| format!("audit purge: {e}"))? else {
             return Ok(None);
         };
@@ -2675,6 +2681,26 @@ mod tests {
         store.put_config(&AuditExportConfig { running: false, epoch: 1, ..Default::default() }).await.unwrap();
         let run = state.purge_audit_logs(false).await.unwrap().unwrap();
         assert!(run.contains(&(AuditKind::Clipboard, 1)), "a stopped export holds nothing");
+    }
+
+    #[tokio::test]
+    async fn a_started_export_without_an_endpoint_holds_nothing() {
+        use utils::{audit_export::{AuditExportConfig, ExportPositions}, retention::{AuditKind, AuditRetention}};
+        let state = test_state().await;
+        let pool = state.db.pool_for_test();
+        sqlx::query("INSERT INTO audit_clipboard (guid, remote, type, format, size, info, created_at) \
+             VALUES ('c50'::bytea, 'd'::bytea, 0, 'text', 1, '{}', now() - interval '50 days')").execute(pool).await.unwrap();
+        let pos: sqlx::types::chrono::DateTime<sqlx::types::chrono::Utc> =
+            sqlx::query_scalar("SELECT now() - interval '70 days'").fetch_one(pool).await.unwrap();
+        let store = state.audit_export_store();
+        store.put_config(&AuditExportConfig { running: true, epoch: 1, ..Default::default() }).await.unwrap();
+        assert_eq!(store.put_positions(&ExportPositions::starting(1, pos)).await, Some(true));
+        state.set_audit_retention(&AuditRetention { clipboard: 30, ..Default::default() }).await.unwrap();
+
+        let held = state.audit_purger().run(false).await.unwrap().unwrap();
+        assert!(held.contains(&(AuditKind::Clipboard, 0)), "{held:?}");
+        let run = state.audit_purger().with_export_configured(false).run(false).await.unwrap().unwrap();
+        assert!(run.contains(&(AuditKind::Clipboard, 1)), "{run:?}");
     }
 
     #[tokio::test]

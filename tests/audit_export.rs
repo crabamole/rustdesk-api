@@ -285,6 +285,13 @@ async fn test_export_without_an_endpoint_is_not_configured() {
     assert_eq!((s, body["state"].as_str(), body["endpoint"].is_null()), (Status::Ok, Some("not_configured"), true));
     assert_eq!(api(&client, &admin, "POST", "/api/audit/export/start", Some(r#"{"from":"now"}"#)).await.0, Status::Conflict);
     assert_eq!(api(&client, &admin, "POST", "/api/audit/export/test", None).await.0, Status::Conflict);
+    // Started before the endpoint left the chart: Stop still works.
+    let store = client.rocket().state::<state::ApiState>().unwrap().audit_export_store();
+    store.put_config(&utils::audit_export::AuditExportConfig { running: true, epoch: 1, ..Default::default() }).await.unwrap();
+    let (_, body) = api(&client, &admin, "GET", "/api/audit/export", None).await;
+    assert_eq!((body["state"].as_str(), body["running"].as_bool()), (Some("not_configured"), Some(true)));
+    let (s, body) = api(&client, &admin, "POST", "/api/audit/export/stop", None).await;
+    assert_eq!((s, body["running"].as_bool()), (Status::Ok, Some(false)));
 }
 
 #[rocket::async_test]

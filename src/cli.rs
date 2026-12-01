@@ -215,7 +215,9 @@ pub enum AuditCommand {
 pub async fn run_audit(cmd: &AuditCommand, db_url: &str) -> Result<String, String> {
     let state = ApiState::new_with_db(db_url).await;
     let AuditCommand::Purge { dry_run } = cmd;
-    let counts = state.purge_audit_logs(*dry_run).await?.ok_or("another api-server is purging now; try again later")?;
+    let configured = std::env::var("AUDIT_EXPORT_ENDPOINT").is_ok_and(|v| !v.trim().is_empty());
+    let purger = state.audit_purger().with_export_configured(configured);
+    let counts = purger.run(*dry_run).await?.ok_or("another api-server is purging now; try again later")?;
     let verb = if *dry_run { "would be deleted" } else { "deleted" };
     Ok(counts.iter().map(|(k, n)| format!("{}: {n} rows {verb}", k.key())).collect::<Vec<_>>().join("\n"))
 }

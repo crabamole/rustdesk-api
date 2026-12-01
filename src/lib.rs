@@ -421,6 +421,7 @@ pub async fn build_rocket_with_db(figment: Figment, db_path: &str) -> Rocket<Bui
         .map(|t| audit_export::sender::OtlpSender::new(&t))
         .transpose()
         .map(audit_export::AuditExport::new);
+    let purger = purger.with_export_configured(export.as_ref().is_ok_and(|e| e.endpoint().is_some()));
     let rocket = rocket::custom(figment)
         .attach(CORS)
         .attach(AccessLog)
@@ -1075,6 +1076,7 @@ async fn audit_export_response(
         endpoint,
         settings: config.settings,
         state: state_name.to_string(),
+        running: config.running,
         position,
         lag_secs,
         last_test,

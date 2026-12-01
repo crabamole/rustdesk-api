@@ -180,6 +180,8 @@ pub struct AuditExportResponse {
     pub settings: AuditExportSettings,
     /// `not_configured`, `stopped`, `sending` or `failing`.
     pub state: String,
+    /// Started in the console; can be true while `not_configured` (the endpoint was removed), so Stop stays reachable.
+    pub running: bool,
     pub position: Option<ExportPositions>,
     /// Seconds between the database time and `position.through`, while sending.
     pub lag_secs: Option<i64>,
