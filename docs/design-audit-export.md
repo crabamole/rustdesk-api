@@ -1,6 +1,6 @@
 # Design: Audit Log Export (OTLP) with Optional Clipboard Content
 
-**Status: design, not implemented.**
+**Status: implemented in rustdesk-api (not released); clipboard content needs the next client release.**
 
 ## Goal
 
