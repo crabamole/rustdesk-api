@@ -10,20 +10,15 @@
                         class="ml-2 rounded-md bg-slate-600 px-3 py-1 text-white disabled:opacity-50">Send test record</button>
                 </p>
                 <p class="text-xs text-slate-500" data-testid="export-last-test">{{ lastTestText }}</p>
-                <div class="mt-3 flex flex-wrap gap-4 text-sm">
-                    <span class="font-medium">Send</span>
-                    <label v-for="k in KINDS" :key="k.key">
-                        <input type="checkbox" v-model="settings.kinds![k.key]" :disabled="!info.endpoint" :data-testid="`export-kind-${k.key}`" /> {{ k.label }}
-                    </label>
-                </div>
-                <div class="mt-2 flex flex-wrap items-center gap-4 text-sm">
+                <div class="mt-3 flex flex-wrap items-center gap-4 text-sm">
                     <label><input type="checkbox" v-model="settings.content" :disabled="!info.endpoint" data-testid="export-content" /> Clipboard content</label>
-                    <label>Content cap
-                        <input v-model.number="settings.content_cap_kib" type="number" min="1" max="1024" :disabled="!info.endpoint" data-testid="export-cap"
+                    <label>SIEM payload limit
+                        <input v-model.number="settings.payload_kib" type="number" min="16" max="2048" :disabled="!info.endpoint" data-testid="export-payload"
                             class="w-24 rounded-md border-gray-300" /> KiB</label>
                     <button @click="save" :disabled="busy || !info.endpoint" data-testid="export-save"
                         class="rounded-md bg-slate-600 px-4 py-2 text-white disabled:opacity-50">Save settings</button>
                 </div>
+                <p class="mt-1 text-xs text-slate-500">Every kind of audit record goes out. SIEM payload limit: the largest request the api-server sends (16 to 2048 KiB).</p>
                 <p class="mt-3 text-sm" data-testid="export-state">State: {{ stateText }}</p>
                 <div v-if="info.endpoint || info.running" class="mt-2 flex gap-2">
                     <button v-if="info.state === 'stopped'" @click="openDialog" data-testid="export-start"
@@ -62,16 +57,10 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { getAuditExport, saveAuditExportSettings, startAuditExport, stopAuditExport, testAuditExport } from '@/utilities/api';
-import type { AuditExportResponse, AuditExportSettings, ExportKinds } from '@/api';
+import type { AuditExportResponse, AuditExportSettings } from '@/api';
 
-const KINDS: { key: keyof ExportKinds; label: string }[] = [
-    { key: 'conn', label: 'Connections' }, { key: 'file', label: 'Files' }, { key: 'login', label: 'Logins' },
-    { key: 'alarm', label: 'Alarms' }, { key: 'console', label: 'Console' }, { key: 'clipboard', label: 'Clipboard' },
-];
 const info = ref<AuditExportResponse | null>(null);
-const settings = ref<AuditExportSettings>({
-    kinds: { conn: true, file: true, login: true, alarm: true, clipboard: true, console: true }, content: false, content_cap_kib: 64,
-});
+const settings = ref<AuditExportSettings>({ content: false, payload_kib: 1024 });
 const loadError = ref('');
 const busy = ref(false);
 const dialog = ref(false);
@@ -120,12 +109,12 @@ function run<T>(call: Promise<T>, done: (r: T) => void, what: string): void {
 }
 
 function save(): void {
-    const cap = settings.value.content_cap_kib;
-    if (!Number.isInteger(cap) || cap! < 1 || cap! > 1024) {
-        window.alert('Settings not saved: the content cap is 1 to 1024 KiB.');
+    const kib = settings.value.payload_kib ?? 0;
+    if (!Number.isInteger(kib) || kib < 16 || kib > 2048) {
+        window.alert('Settings not saved: the SIEM payload limit is 16 to 2048 KiB.');
         return;
     }
-    run(saveAuditExportSettings(settings.value), (r) => { show(r); window.alert('Export settings saved.'); }, 'Save');
+    run(saveAuditExportSettings({ content: !!settings.value.content, payload_kib: kib }), (r) => { show(r); window.alert('Export settings saved.'); }, 'Save');
 }
 
 function sendTest(): void {

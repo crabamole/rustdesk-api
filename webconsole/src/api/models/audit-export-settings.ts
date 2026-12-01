@@ -12,20 +12,13 @@
  * Do not edit the class manually.
  */
 
-import { ExportKinds } from './export-kinds';
  /**
- * What \"Save settings\" stores: the kinds and the clipboard content settings. Body of `PUT /api/audit/export/settings`.
+ * The stored export settings. Unknown fields are ignored, so settings stored by earlier builds still read.
  *
  * @export
  * @interface AuditExportSettings
  */
 export interface AuditExportSettings {
-
-    /**
-     * @type {ExportKinds}
-     * @memberof AuditExportSettings
-     */
-    kinds?: ExportKinds;
 
     /**
      * Clipboard text goes out too (best effort, never stored).
@@ -36,10 +29,10 @@ export interface AuditExportSettings {
     content?: boolean;
 
     /**
-     * Content cap in KiB, 1 to 1024.
+     * The largest OTLP request the receiver accepts, in KiB (16 to 2048).
      *
      * @type {number}
      * @memberof AuditExportSettings
      */
-    content_cap_kib?: number;
+    payload_kib?: number;
 }

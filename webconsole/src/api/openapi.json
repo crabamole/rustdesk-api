@@ -761,7 +761,7 @@
           "audit"
         ],
         "summary": "Audit retention",
-        "description": "Admin-only. Days each kind of audit log is kept (0 keeps every row) and the last purge (design-audit-retention.md).",
+        "description": "Admin-only. Days every audit log is kept (0 keeps every row), the default and the last purge (design-audit-retention.md).",
         "operationId": "audit_retention_get",
         "responses": {
           "200": {
@@ -796,7 +796,7 @@
           "audit"
         ],
         "summary": "Set audit retention",
-        "description": "Admin-only. A kind left out keeps its value. Each limit is 0 or 7 to 3650 days; 400 names the first value out of range, and nothing is saved then.",
+        "description": "Admin-only. Days every audit log is kept: 0 keeps every row, otherwise 7 to 3650. 400 for a value out of range; nothing is saved then.",
         "operationId": "audit_retention_put",
         "requestBody": {
           "content": {
@@ -880,13 +880,13 @@
           "audit"
         ],
         "summary": "Save audit export settings",
-        "description": "Admin-only. The kinds that go out and the clipboard content settings (cap 1 to 1024 KiB); never starts or stops sending. Logged to the console log (iop 33).",
+        "description": "Admin-only. Whether clipboard content goes out too, and the payload limit (16 to 2048 KiB); never starts or stops sending. Logged to the console log (iop 33).",
         "operationId": "audit_export_settings_put",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AuditExportSettings"
+                "$ref": "#/components/schemas/AuditExportSettingsUpdate"
               }
             }
           },
@@ -2347,7 +2347,7 @@
           "strategy"
         ],
         "summary": "Get a strategy",
-        "description": "Pro-compatible (`strategies.py view`). `options` holds the managed settings (a missing key is not managed, `\"\"` resets it to the device default); `keys` lists every setting a policy may manage.",
+        "description": "Pro-compatible (`strategies.py view`). `options` holds the managed settings (a missing key is not managed); `keys` lists every setting a policy may manage.",
         "operationId": "strategy_get",
         "parameters": [
           {
@@ -2392,7 +2392,7 @@
           "strategy"
         ],
         "summary": "Update a strategy's options",
-        "description": "Not in Pro's published API. Replaces the managed settings; devices receive them on their next heartbeat. 400 names the first invalid setting; nothing is saved then.",
+        "description": "Not in Pro's published API. Replaces the managed settings; devices receive them on their next heartbeat. 400 names the first invalid setting or empty value; nothing is saved then.",
         "operationId": "strategy_update",
         "parameters": [
           {
@@ -3978,18 +3978,23 @@
         }
       },
       "AuditRetentionResponse": {
-        "description": "Audit retention policy, its defaults and the last purge.",
+        "description": "Days every audit log is kept, the default and the last purge.",
         "type": "object",
         "required": [
-          "defaults",
-          "limits"
+          "days",
+          "default"
         ],
         "properties": {
-          "limits": {
-            "$ref": "#/components/schemas/AuditRetention"
+          "days": {
+            "description": "0 keeps every row.",
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0.0
           },
-          "defaults": {
-            "$ref": "#/components/schemas/AuditRetention"
+          "default": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0.0
           },
           "last_purge": {
             "allOf": [
@@ -3998,48 +4003,6 @@
               }
             ],
             "nullable": true
-          }
-        }
-      },
-      "AuditRetention": {
-        "description": "Days each kind is kept; 0 keeps every row. A kind missing in stored JSON takes its default.",
-        "type": "object",
-        "properties": {
-          "conn": {
-            "default": 365,
-            "type": "integer",
-            "format": "uint32",
-            "minimum": 0.0
-          },
-          "file": {
-            "default": 365,
-            "type": "integer",
-            "format": "uint32",
-            "minimum": 0.0
-          },
-          "login": {
-            "default": 365,
-            "type": "integer",
-            "format": "uint32",
-            "minimum": 0.0
-          },
-          "alarm": {
-            "default": 365,
-            "type": "integer",
-            "format": "uint32",
-            "minimum": 0.0
-          },
-          "clipboard": {
-            "default": 365,
-            "type": "integer",
-            "format": "uint32",
-            "minimum": 0.0
-          },
-          "console": {
-            "default": 730,
-            "type": "integer",
-            "format": "uint32",
-            "minimum": 0.0
           }
         }
       },
@@ -4074,44 +4037,17 @@
         }
       },
       "AuditRetentionUpdate": {
-        "description": "`PUT /api/audit/retention` body; a kind left out keeps its value.",
+        "description": "`PUT /api/audit/retention` body.",
         "type": "object",
+        "required": [
+          "days"
+        ],
         "properties": {
-          "conn": {
+          "days": {
+            "description": "0 keeps every row; otherwise 7 to 3650.",
             "type": "integer",
             "format": "uint32",
-            "minimum": 0.0,
-            "nullable": true
-          },
-          "file": {
-            "type": "integer",
-            "format": "uint32",
-            "minimum": 0.0,
-            "nullable": true
-          },
-          "login": {
-            "type": "integer",
-            "format": "uint32",
-            "minimum": 0.0,
-            "nullable": true
-          },
-          "alarm": {
-            "type": "integer",
-            "format": "uint32",
-            "minimum": 0.0,
-            "nullable": true
-          },
-          "clipboard": {
-            "type": "integer",
-            "format": "uint32",
-            "minimum": 0.0,
-            "nullable": true
-          },
-          "console": {
-            "type": "integer",
-            "format": "uint32",
-            "minimum": 0.0,
-            "nullable": true
+            "minimum": 0.0
           }
         },
         "additionalProperties": false
@@ -4175,68 +4111,43 @@
         }
       },
       "AuditExportSettings": {
-        "description": "What \"Save settings\" stores: the kinds and the clipboard content settings. Body of `PUT /api/audit/export/settings`.",
+        "description": "The stored export settings. Unknown fields are ignored, so settings stored by earlier builds still read.",
         "type": "object",
         "properties": {
-          "kinds": {
-            "default": {
-              "alarm": true,
-              "clipboard": true,
-              "conn": true,
-              "console": true,
-              "file": true,
-              "login": true
-            },
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ExportKinds"
-              }
-            ]
-          },
           "content": {
             "description": "Clipboard text goes out too (best effort, never stored).",
             "default": false,
             "type": "boolean"
           },
-          "content_cap_kib": {
-            "description": "Content cap in KiB, 1 to 1024.",
-            "default": 64,
+          "payload_kib": {
+            "description": "The largest OTLP request the receiver accepts, in KiB (16 to 2048).",
+            "default": 1024,
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0.0
+          }
+        }
+      },
+      "AuditExportSettingsUpdate": {
+        "description": "Body of `PUT /api/audit/export/settings`.",
+        "type": "object",
+        "required": [
+          "content",
+          "payload_kib"
+        ],
+        "properties": {
+          "content": {
+            "description": "Clipboard text goes out too (best effort, never stored).",
+            "type": "boolean"
+          },
+          "payload_kib": {
+            "description": "The largest OTLP request the receiver accepts, in KiB (16 to 2048).",
             "type": "integer",
             "format": "uint32",
             "minimum": 0.0
           }
         },
         "additionalProperties": false
-      },
-      "ExportKinds": {
-        "description": "Which kinds go out; a kind missing in stored JSON is on.",
-        "type": "object",
-        "properties": {
-          "conn": {
-            "default": true,
-            "type": "boolean"
-          },
-          "file": {
-            "default": true,
-            "type": "boolean"
-          },
-          "login": {
-            "default": true,
-            "type": "boolean"
-          },
-          "alarm": {
-            "default": true,
-            "type": "boolean"
-          },
-          "clipboard": {
-            "default": true,
-            "type": "boolean"
-          },
-          "console": {
-            "default": true,
-            "type": "boolean"
-          }
-        }
       },
       "ExportPositions": {
         "description": "The `audit_export_position` setting: one position per kind key, and the exporter's state.",

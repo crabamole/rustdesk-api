@@ -70,7 +70,7 @@ export const StrategyApiAxiosParamCreator = function (configuration?: Configurat
             };
         },
         /**
-         * Pro-compatible (`strategies.py view`). `options` holds the managed settings (a missing key is not managed, `\"\"` resets it to the device default); `keys` lists every setting a policy may manage.
+         * Pro-compatible (`strategies.py view`). `options` holds the managed settings (a missing key is not managed); `keys` lists every setting a policy may manage.
          * @summary Get a strategy
          * @param {string} guid 
          * @param {*} [options] Override http request option.
@@ -168,7 +168,7 @@ export const StrategyApiAxiosParamCreator = function (configuration?: Configurat
             };
         },
         /**
-         * Not in Pro's published API. Replaces the managed settings; devices receive them on their next heartbeat. 400 names the first invalid setting; nothing is saved then.
+         * Not in Pro's published API. Replaces the managed settings; devices receive them on their next heartbeat. 400 names the first invalid setting or empty value; nothing is saved then.
          * @summary Update a strategy's options
          * @param {UpdateStrategyRequest} body 
          * @param {string} guid 
@@ -248,7 +248,7 @@ export const StrategyApiFp = function(configuration?: Configuration) {
             };
         },
         /**
-         * Pro-compatible (`strategies.py view`). `options` holds the managed settings (a missing key is not managed, `\"\"` resets it to the device default); `keys` lists every setting a policy may manage.
+         * Pro-compatible (`strategies.py view`). `options` holds the managed settings (a missing key is not managed); `keys` lists every setting a policy may manage.
          * @summary Get a strategy
          * @param {string} guid 
          * @param {*} [options] Override http request option.
@@ -276,7 +276,7 @@ export const StrategyApiFp = function(configuration?: Configuration) {
             };
         },
         /**
-         * Not in Pro's published API. Replaces the managed settings; devices receive them on their next heartbeat. 400 names the first invalid setting; nothing is saved then.
+         * Not in Pro's published API. Replaces the managed settings; devices receive them on their next heartbeat. 400 names the first invalid setting or empty value; nothing is saved then.
          * @summary Update a strategy's options
          * @param {UpdateStrategyRequest} body 
          * @param {string} guid 
@@ -309,7 +309,7 @@ export const StrategyApiFactory = function (configuration?: Configuration, baseP
             return StrategyApiFp(configuration).strategies(options).then((request) => request(axios, basePath));
         },
         /**
-         * Pro-compatible (`strategies.py view`). `options` holds the managed settings (a missing key is not managed, `\"\"` resets it to the device default); `keys` lists every setting a policy may manage.
+         * Pro-compatible (`strategies.py view`). `options` holds the managed settings (a missing key is not managed); `keys` lists every setting a policy may manage.
          * @summary Get a strategy
          * @param {string} guid 
          * @param {*} [options] Override http request option.
@@ -329,7 +329,7 @@ export const StrategyApiFactory = function (configuration?: Configuration, baseP
             return StrategyApiFp(configuration).strategyRepush(guid, options).then((request) => request(axios, basePath));
         },
         /**
-         * Not in Pro's published API. Replaces the managed settings; devices receive them on their next heartbeat. 400 names the first invalid setting; nothing is saved then.
+         * Not in Pro's published API. Replaces the managed settings; devices receive them on their next heartbeat. 400 names the first invalid setting or empty value; nothing is saved then.
          * @summary Update a strategy's options
          * @param {UpdateStrategyRequest} body 
          * @param {string} guid 
@@ -360,7 +360,7 @@ export class StrategyApi extends BaseAPI {
         return StrategyApiFp(this.configuration).strategies(options).then((request) => request(this.axios, this.basePath));
     }
     /**
-     * Pro-compatible (`strategies.py view`). `options` holds the managed settings (a missing key is not managed, `\"\"` resets it to the device default); `keys` lists every setting a policy may manage.
+     * Pro-compatible (`strategies.py view`). `options` holds the managed settings (a missing key is not managed); `keys` lists every setting a policy may manage.
      * @summary Get a strategy
      * @param {string} guid 
      * @param {*} [options] Override http request option.
@@ -382,7 +382,7 @@ export class StrategyApi extends BaseAPI {
         return StrategyApiFp(this.configuration).strategyRepush(guid, options).then((request) => request(this.axios, this.basePath));
     }
     /**
-     * Not in Pro's published API. Replaces the managed settings; devices receive them on their next heartbeat. 400 names the first invalid setting; nothing is saved then.
+     * Not in Pro's published API. Replaces the managed settings; devices receive them on their next heartbeat. 400 names the first invalid setting or empty value; nothing is saved then.
      * @summary Update a strategy's options
      * @param {UpdateStrategyRequest} body 
      * @param {string} guid 

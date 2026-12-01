@@ -21,7 +21,7 @@ import { AuditAlarmRequest } from '../models';
 import { AuditClipboardRequest } from '../models';
 import { AuditConnRequest } from '../models';
 import { AuditExportResponse } from '../models';
-import { AuditExportSettings } from '../models';
+import { AuditExportSettingsUpdate } from '../models';
 import { AuditExportStart } from '../models';
 import { AuditFileRequest } from '../models';
 import { AuditNoteRequest } from '../models';
@@ -323,13 +323,13 @@ export const AuditApiAxiosParamCreator = function (configuration?: Configuration
             };
         },
         /**
-         * Admin-only. The kinds that go out and the clipboard content settings (cap 1 to 1024 KiB); never starts or stops sending. Logged to the console log (iop 33).
+         * Admin-only. Whether clipboard content goes out too, and the payload limit (16 to 2048 KiB); never starts or stops sending. Logged to the console log (iop 33).
          * @summary Save audit export settings
-         * @param {AuditExportSettings} body 
+         * @param {AuditExportSettingsUpdate} body 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        auditExportSettingsPut: async (body: AuditExportSettings, options: AxiosRequestConfig = {}): Promise<RequestArgs> => {
+        auditExportSettingsPut: async (body: AuditExportSettingsUpdate, options: AxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'body' is not null or undefined
             if (body === null || body === undefined) {
                 throw new RequiredError('body','Required parameter body was null or undefined when calling auditExportSettingsPut.');
@@ -659,7 +659,7 @@ export const AuditApiAxiosParamCreator = function (configuration?: Configuration
             };
         },
         /**
-         * Admin-only. Days each kind of audit log is kept (0 keeps every row) and the last purge (design-audit-retention.md).
+         * Admin-only. Days every audit log is kept (0 keeps every row), the default and the last purge (design-audit-retention.md).
          * @summary Audit retention
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -702,7 +702,7 @@ export const AuditApiAxiosParamCreator = function (configuration?: Configuration
             };
         },
         /**
-         * Admin-only. A kind left out keeps its value. Each limit is 0 or 7 to 3650 days; 400 names the first value out of range, and nothing is saved then.
+         * Admin-only. Days every audit log is kept: 0 keeps every row, otherwise 7 to 3650. 400 for a value out of range; nothing is saved then.
          * @summary Set audit retention
          * @param {AuditRetentionUpdate} body 
          * @param {*} [options] Override http request option.
@@ -1280,13 +1280,13 @@ export const AuditApiFp = function(configuration?: Configuration) {
             };
         },
         /**
-         * Admin-only. The kinds that go out and the clipboard content settings (cap 1 to 1024 KiB); never starts or stops sending. Logged to the console log (iop 33).
+         * Admin-only. Whether clipboard content goes out too, and the payload limit (16 to 2048 KiB); never starts or stops sending. Logged to the console log (iop 33).
          * @summary Save audit export settings
-         * @param {AuditExportSettings} body 
+         * @param {AuditExportSettingsUpdate} body 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async auditExportSettingsPut(body: AuditExportSettings, options?: AxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => Promise<AxiosResponse<AuditExportResponse>>> {
+        async auditExportSettingsPut(body: AuditExportSettingsUpdate, options?: AxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => Promise<AxiosResponse<AuditExportResponse>>> {
             const localVarAxiosArgs = await AuditApiAxiosParamCreator(configuration).auditExportSettingsPut(body, options);
             return (axios: AxiosInstance = globalAxios, basePath: string = BASE_PATH) => {
                 const axiosRequestArgs :AxiosRequestConfig = {...localVarAxiosArgs.options, url: basePath + localVarAxiosArgs.url};
@@ -1375,7 +1375,7 @@ export const AuditApiFp = function(configuration?: Configuration) {
             };
         },
         /**
-         * Admin-only. Days each kind of audit log is kept (0 keeps every row) and the last purge (design-audit-retention.md).
+         * Admin-only. Days every audit log is kept (0 keeps every row), the default and the last purge (design-audit-retention.md).
          * @summary Audit retention
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -1388,7 +1388,7 @@ export const AuditApiFp = function(configuration?: Configuration) {
             };
         },
         /**
-         * Admin-only. A kind left out keeps its value. Each limit is 0 or 7 to 3650 days; 400 names the first value out of range, and nothing is saved then.
+         * Admin-only. Days every audit log is kept: 0 keeps every row, otherwise 7 to 3650. 400 for a value out of range; nothing is saved then.
          * @summary Set audit retention
          * @param {AuditRetentionUpdate} body 
          * @param {*} [options] Override http request option.
@@ -1585,13 +1585,13 @@ export const AuditApiFactory = function (configuration?: Configuration, basePath
             return AuditApiFp(configuration).auditExportGet(options).then((request) => request(axios, basePath));
         },
         /**
-         * Admin-only. The kinds that go out and the clipboard content settings (cap 1 to 1024 KiB); never starts or stops sending. Logged to the console log (iop 33).
+         * Admin-only. Whether clipboard content goes out too, and the payload limit (16 to 2048 KiB); never starts or stops sending. Logged to the console log (iop 33).
          * @summary Save audit export settings
-         * @param {AuditExportSettings} body 
+         * @param {AuditExportSettingsUpdate} body 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async auditExportSettingsPut(body: AuditExportSettings, options?: AxiosRequestConfig): Promise<AxiosResponse<AuditExportResponse>> {
+        async auditExportSettingsPut(body: AuditExportSettingsUpdate, options?: AxiosRequestConfig): Promise<AxiosResponse<AuditExportResponse>> {
             return AuditApiFp(configuration).auditExportSettingsPut(body, options).then((request) => request(axios, basePath));
         },
         /**
@@ -1652,7 +1652,7 @@ export const AuditApiFactory = function (configuration?: Configuration, basePath
             return AuditApiFp(configuration).auditRef(target, options).then((request) => request(axios, basePath));
         },
         /**
-         * Admin-only. Days each kind of audit log is kept (0 keeps every row) and the last purge (design-audit-retention.md).
+         * Admin-only. Days every audit log is kept (0 keeps every row), the default and the last purge (design-audit-retention.md).
          * @summary Audit retention
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -1661,7 +1661,7 @@ export const AuditApiFactory = function (configuration?: Configuration, basePath
             return AuditApiFp(configuration).auditRetentionGet(options).then((request) => request(axios, basePath));
         },
         /**
-         * Admin-only. A kind left out keeps its value. Each limit is 0 or 7 to 3650 days; 400 names the first value out of range, and nothing is saved then.
+         * Admin-only. Days every audit log is kept: 0 keeps every row, otherwise 7 to 3650. 400 for a value out of range; nothing is saved then.
          * @summary Set audit retention
          * @param {AuditRetentionUpdate} body 
          * @param {*} [options] Override http request option.
@@ -1833,14 +1833,14 @@ export class AuditApi extends BaseAPI {
         return AuditApiFp(this.configuration).auditExportGet(options).then((request) => request(this.axios, this.basePath));
     }
     /**
-     * Admin-only. The kinds that go out and the clipboard content settings (cap 1 to 1024 KiB); never starts or stops sending. Logged to the console log (iop 33).
+     * Admin-only. Whether clipboard content goes out too, and the payload limit (16 to 2048 KiB); never starts or stops sending. Logged to the console log (iop 33).
      * @summary Save audit export settings
-     * @param {AuditExportSettings} body 
+     * @param {AuditExportSettingsUpdate} body 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof AuditApi
      */
-    public async auditExportSettingsPut(body: AuditExportSettings, options?: AxiosRequestConfig) : Promise<AxiosResponse<AuditExportResponse>> {
+    public async auditExportSettingsPut(body: AuditExportSettingsUpdate, options?: AxiosRequestConfig) : Promise<AxiosResponse<AuditExportResponse>> {
         return AuditApiFp(this.configuration).auditExportSettingsPut(body, options).then((request) => request(this.axios, this.basePath));
     }
     /**
@@ -1907,7 +1907,7 @@ export class AuditApi extends BaseAPI {
         return AuditApiFp(this.configuration).auditRef(target, options).then((request) => request(this.axios, this.basePath));
     }
     /**
-     * Admin-only. Days each kind of audit log is kept (0 keeps every row) and the last purge (design-audit-retention.md).
+     * Admin-only. Days every audit log is kept (0 keeps every row), the default and the last purge (design-audit-retention.md).
      * @summary Audit retention
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -1917,7 +1917,7 @@ export class AuditApi extends BaseAPI {
         return AuditApiFp(this.configuration).auditRetentionGet(options).then((request) => request(this.axios, this.basePath));
     }
     /**
-     * Admin-only. A kind left out keeps its value. Each limit is 0 or 7 to 3650 days; 400 names the first value out of range, and nothing is saved then.
+     * Admin-only. Days every audit log is kept: 0 keeps every row, otherwise 7 to 3650. 400 for a value out of range; nothing is saved then.
      * @summary Set audit retention
      * @param {AuditRetentionUpdate} body 
      * @param {*} [options] Override http request option.

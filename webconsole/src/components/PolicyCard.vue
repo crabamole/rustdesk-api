@@ -6,6 +6,7 @@
                 not what its user can do on other machines. Devices pick up a change within about 15 seconds;
                 a user can change a setting locally afterwards until the policy is saved or re-pushed again.
             </p>
+            <p class="mb-4 text-sm text-gray-600" data-testid="policy-precedence">Settings fixed by the device build take precedence over the policy.</p>
             <div class="max-w-full overflow-x-auto">
                 <table class="w-full table-auto">
                     <thead>
@@ -22,7 +23,6 @@
                             <td class="py-2 px-3">
                                 <select v-model="choices[k.key]" :data-key="k.key" class="rounded-md border-gray-300">
                                     <option :value="NOT_MANAGED">Not managed</option>
-                                    <option value="">Device default</option>
                                     <option v-for="v in k.values" :key="v" :value="v">{{ valueLabel(v, k.key) }}</option>
                                 </select>
                             </td>
@@ -31,7 +31,7 @@
                 </table>
             </div>
             <p class="mt-2 text-xs text-gray-500">
-                Not managed leaves devices as they are. Device default resets the setting to the device's built-in default.
+                Not managed leaves devices as they are.
             </p>
             <div class="mt-4 flex flex-wrap items-center gap-3">
                 <button @click="save" :disabled="keys.length === 0" class="rounded-md bg-slate-600 px-4 py-2 text-white disabled:opacity-50 disabled:cursor-not-allowed">Save</button>

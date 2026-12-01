@@ -9,7 +9,7 @@ This website use:
 
 import { Configuration, SoftwareApi, UserApi, UserListResponse } from "@/api";
 import { GroupApi, Group, PeerApi, Peer, Admission, AdmissionWebhookInfo } from '@/api';
-import { AuditApi, AuditExportResponse, AuditExportSettings, AuditRetentionResponse, AuditRetentionUpdate, ExportTestResult } from '@/api';
+import { AuditApi, AuditExportResponse, AuditExportSettingsUpdate, AuditRetentionResponse, AuditRetentionUpdate, ExportTestResult } from '@/api';
 import { useUserStore } from "@/stores/sctgDeskStore";
 
 /**
@@ -102,7 +102,7 @@ export function getAdmissionWebhook(): Promise<AdmissionWebhookInfo> {
     return new PeerApi(useUserStore().api_configuration).admissionWebhookInfo().then((r) => r.data);
 }
 
-/** Audit retention policy, defaults and last purge (design-audit-retention.md). */
+/** Audit retention: days every log is kept, the default and the last purge (design-audit-retention.md). */
 export function getAuditRetention(): Promise<AuditRetentionResponse> {
     return new AuditApi(useUserStore().api_configuration).auditRetentionGet().then((r) => r.data);
 }
@@ -116,7 +116,7 @@ export function getAuditExport(): Promise<AuditExportResponse> {
     return new AuditApi(useUserStore().api_configuration).auditExportGet().then((r) => r.data);
 }
 
-export function saveAuditExportSettings(settings: AuditExportSettings): Promise<AuditExportResponse> {
+export function saveAuditExportSettings(settings: AuditExportSettingsUpdate): Promise<AuditExportResponse> {
     return new AuditApi(useUserStore().api_configuration).auditExportSettingsPut(settings).then((r) => r.data);
 }
 
