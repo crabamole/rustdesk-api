@@ -2956,25 +2956,24 @@ async fn test_audit_retention_get_put() {
     let (client, _dir) = test_client().await;
     let admin = login_admin(&client).await;
     let body: Value = client.get("/api/audit/retention").header(auth_header(&admin)).dispatch().await.into_json().await.unwrap();
-    assert_eq!(body["limits"]["clipboard"], 365);
-    assert_eq!(body["defaults"]["console"], 730);
+    assert_eq!((body["days"].as_u64(), body["default"].as_u64()), (Some(365), Some(365)));
     assert!(body["last_purge"].is_null());
 
     let resp = client.put("/api/audit/retention").header(auth_header(&admin)).header(ContentType::JSON)
-        .body(r#"{"clipboard":30}"#).dispatch().await;
+        .body(r#"{"days":30}"#).dispatch().await;
     assert_eq!(resp.status(), Status::Ok);
     let body: Value = resp.into_json().await.unwrap();
-    assert_eq!((body["limits"]["clipboard"].as_u64(), body["limits"]["conn"].as_u64()), (Some(30), Some(365)));
+    assert_eq!(body["days"], 30);
 
     let resp = client.put("/api/audit/retention").header(auth_header(&admin)).header(ContentType::JSON)
-        .body(r#"{"file":3}"#).dispatch().await;
+        .body(r#"{"days":3}"#).dispatch().await;
     assert_eq!(resp.status(), Status::BadRequest);
     let body: Value = client.get("/api/audit/retention").header(auth_header(&admin)).dispatch().await.into_json().await.unwrap();
-    assert_eq!(body["limits"]["file"], 365);
+    assert_eq!(body["days"], 30, "nothing saved");
 
     let resp = client.put("/api/audit/retention").header(auth_header(&admin)).header(ContentType::JSON)
-        .body(r#"{"clipbaord":10}"#).dispatch().await;
-    assert_ne!(resp.status(), Status::Ok);
+        .body(r#"{"clipboard":10}"#).dispatch().await;
+    assert_ne!(resp.status(), Status::Ok, "the per-kind body is refused");
 
     let log: Value = client.get("/api/audits/console?current=1&pageSize=1").header(auth_header(&admin)).dispatch().await.into_json().await.unwrap();
     assert_eq!(log["data"][0]["iop"], 32);

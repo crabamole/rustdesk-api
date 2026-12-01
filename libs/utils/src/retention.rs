@@ -1,4 +1,4 @@
-//! Audit log retention policy (rustdesk docs/design-audit-retention.md §2).
+//! Audit log retention policy (rustdesk docs/design-audit-retention.md §2): one limit for every audit log.
 use std::collections::BTreeMap;
 
 use rocket_okapi::okapi::schemars;
@@ -33,35 +33,28 @@ impl AuditKind {
 
 pub const MIN_DAYS: u32 = 7;
 pub const MAX_DAYS: u32 = 3650;
+pub const DEFAULT_DAYS: u32 = 365;
 
-/// Days each kind is kept; 0 keeps every row. A kind missing in stored JSON takes its default.
+/// The `audit_retention` setting: days every audit log is kept; 0 keeps every row. Unknown fields
+/// are ignored, so a stored value without `days` takes the default.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct AuditRetention {
-    pub conn: u32,
-    pub file: u32,
-    pub login: u32,
-    pub alarm: u32,
-    pub clipboard: u32,
-    pub console: u32,
+    pub days: u32,
 }
 
 impl Default for AuditRetention {
     fn default() -> Self {
-        Self { conn: 365, file: 365, login: 365, alarm: 365, clipboard: 365, console: 730 }
+        Self { days: DEFAULT_DAYS }
     }
 }
 
-/// `PUT /api/audit/retention` body; a kind left out keeps its value.
-#[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+/// `PUT /api/audit/retention` body.
+#[derive(Debug, Clone, Copy, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AuditRetentionUpdate {
-    pub conn: Option<u32>,
-    pub file: Option<u32>,
-    pub login: Option<u32>,
-    pub alarm: Option<u32>,
-    pub clipboard: Option<u32>,
-    pub console: Option<u32>,
+    /// 0 keeps every row; otherwise 7 to 3650.
+    pub days: u32,
 }
 
 /// The last purge: unix seconds and rows deleted per kind key.
@@ -79,30 +72,12 @@ impl AuditRetention {
         Self::default()
     }
 
-    pub fn days(&self, kind: AuditKind) -> u32 {
-        match kind {
-            AuditKind::Conn => self.conn, AuditKind::File => self.file, AuditKind::Login => self.login,
-            AuditKind::Alarm => self.alarm, AuditKind::Clipboard => self.clipboard, AuditKind::Console => self.console,
+    /// 0, or `MIN_DAYS` to `MAX_DAYS`.
+    pub fn validate(&self) -> Result<(), String> {
+        if self.days != 0 && !(MIN_DAYS..=MAX_DAYS).contains(&self.days) {
+            return Err(format!("days: {} is out of range (0, or {MIN_DAYS} to {MAX_DAYS})", self.days));
         }
-    }
-
-    /// `self` with `u` applied; the first out-of-range value is an error and nothing changes.
-    pub fn apply(&self, u: &AuditRetentionUpdate) -> Result<Self, String> {
-        let next = Self {
-            conn: u.conn.unwrap_or(self.conn),
-            file: u.file.unwrap_or(self.file),
-            login: u.login.unwrap_or(self.login),
-            alarm: u.alarm.unwrap_or(self.alarm),
-            clipboard: u.clipboard.unwrap_or(self.clipboard),
-            console: u.console.unwrap_or(self.console),
-        };
-        for kind in AuditKind::ALL {
-            let d = next.days(kind);
-            if d != 0 && !(MIN_DAYS..=MAX_DAYS).contains(&d) {
-                return Err(format!("{}: {d} days is out of range (0, or {MIN_DAYS} to {MAX_DAYS})", kind.key()));
-            }
-        }
-        Ok(next)
+        Ok(())
     }
 }
 
@@ -121,20 +96,24 @@ mod tests {
     }
 
     #[test]
-    fn missing_kinds_take_the_default() {
-        let r: AuditRetention = serde_json::from_str(r#"{"clipboard":30}"#).unwrap();
-        assert_eq!(r.clipboard, 30);
-        assert_eq!(r.conn, 365);
-        assert_eq!(r.console, 730);
+    fn stored_json_without_days_takes_the_default() {
+        let r: AuditRetention = serde_json::from_str(r#"{"conn":0,"clipboard":30,"console":730}"#).unwrap();
+        assert_eq!(r.days, 365, "the per-kind JSON of earlier builds is not read");
+        let r: AuditRetention = serde_json::from_str(r#"{"days":30}"#).unwrap();
+        assert_eq!(r.days, 30);
     }
 
     #[test]
-    fn apply_keeps_kinds_left_out_and_refuses_out_of_range() {
-        let r = AuditRetention::defaults();
-        let next = r.apply(&AuditRetentionUpdate { file: Some(0), ..Default::default() }).unwrap();
-        assert_eq!((next.file, next.conn), (0, 365));
-        assert!(r.apply(&AuditRetentionUpdate { login: Some(6), ..Default::default() }).unwrap_err().starts_with("login:"));
-        assert!(r.apply(&AuditRetentionUpdate { alarm: Some(3651), ..Default::default() }).is_err());
-        assert!(r.apply(&AuditRetentionUpdate { alarm: Some(7), ..Default::default() }).is_ok());
+    fn days_is_0_or_7_to_3650_and_the_body_takes_only_days() {
+        for ok in [0, 7, 365, 3650] {
+            assert!(AuditRetention { days: ok }.validate().is_ok(), "{ok}");
+        }
+        for bad in [1, 6, 3651] {
+            assert!(AuditRetention { days: bad }.validate().unwrap_err().starts_with("days:"), "{bad}");
+        }
+        assert_eq!(serde_json::from_str::<AuditRetentionUpdate>(r#"{"days":30}"#).unwrap().days, 30);
+        for bad in [r#"{"clipboard":30}"#, r#"{"days":30,"conn":0}"#, "{}"] {
+            assert!(serde_json::from_str::<AuditRetentionUpdate>(bad).is_err(), "{bad}");
+        }
     }
 }

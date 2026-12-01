@@ -1070,13 +1070,15 @@ impl AuditPurger {
 
     pub async fn run(&self, dry_run: bool) -> Result<Option<Vec<(utils::retention::AuditKind, u64)>>, String> {
         let r = match self.db.get_setting("audit_retention").await.ok_or("cannot read the retention policy")? {
-            Some(v) => serde_json::from_str::<utils::retention::AuditRetention>(&v)
-                .map_err(|e| format!("audit purge: the stored retention policy is not valid: {e}"))?
-                .apply(&Default::default())
-                .map_err(|e| format!("audit purge: the stored retention policy is not valid: {e}"))?,
+            Some(v) => {
+                let r = serde_json::from_str::<utils::retention::AuditRetention>(&v)
+                    .map_err(|e| format!("audit purge: the stored retention policy is not valid: {e}"))?;
+                r.validate().map_err(|e| format!("audit purge: the stored retention policy is not valid: {e}"))?;
+                r
+            }
             None => utils::retention::AuditRetention::defaults(),
         };
-        let limits: Vec<_> = utils::retention::AuditKind::ALL.iter().map(|&k| (k, r.days(k))).collect();
+        let limits: Vec<_> = utils::retention::AuditKind::ALL.iter().map(|&k| (k, r.days)).collect();
         let holds = crate::audit_export::export_holds(&self.db, self.export_configured).await.ok_or("audit purge: cannot read the audit export position")?;
         let Some(counts) = self.db.purge_audit(&limits, &holds, dry_run).await.map_err(|e| format!("audit purge: {e}"))? else {
             return Ok(None);
@@ -1089,7 +1091,7 @@ impl AuditPurger {
                     let now = sqlx::types::chrono::Utc::now();
                     holds
                         .iter()
-                        .filter(|(k, t)| r.days(*k) > 0 && t.timestamp() < now.timestamp() - i64::from(r.days(*k)) * 86_400)
+                        .filter(|(_, t)| r.days > 0 && t.timestamp() < now.timestamp() - i64::from(r.days) * 86_400)
                         .map(|(k, t)| (k.key().to_string(), t.timestamp()))
                         .collect()
                 },
@@ -2592,9 +2594,11 @@ mod tests {
     async fn audit_retention_defaults_then_stored_value() {
         let state = test_state().await;
         assert_eq!(state.audit_retention().await.unwrap(), utils::retention::AuditRetention::defaults());
-        let r = utils::retention::AuditRetention { clipboard: 30, ..Default::default() };
+        let r = utils::retention::AuditRetention { days: 30 };
         state.set_audit_retention(&r).await.unwrap();
         assert_eq!(state.audit_retention().await.unwrap(), r);
+        state.db.put_setting("audit_retention", r#"{"conn":0,"console":730}"#).await.unwrap();
+        assert_eq!(state.audit_retention().await.unwrap().days, 365, "the per-kind JSON is not read");
     }
 
     #[tokio::test]
@@ -2609,21 +2613,23 @@ mod tests {
                  VALUES (gen_random_uuid()::text::bytea, 0, 'o'::bytea, 1, '{{}}', now() - interval '{age}')"))
                 .execute(pool).await.unwrap();
         }
-        state.set_audit_retention(&utils::retention::AuditRetention { clipboard: 30, console: 0, ..Default::default() }).await.unwrap();
-
-        let dry = state.purge_audit_logs(true).await.unwrap().unwrap();
-        assert!(dry.contains(&(utils::retention::AuditKind::Clipboard, 1)));
         let count = |t: &'static str| async move {
             sqlx::query_scalar::<_, i64>(&format!("SELECT COUNT(*) FROM {t}")).fetch_one(pool).await.unwrap()
         };
+        state.set_audit_retention(&utils::retention::AuditRetention { days: 0 }).await.unwrap();
+        state.purge_audit_logs(false).await.unwrap().unwrap();
+        assert_eq!((count("audit_clipboard").await, count("audit_console").await), (2, 2), "0 keeps every row");
+
+        state.set_audit_retention(&utils::retention::AuditRetention { days: 30 }).await.unwrap();
+        let dry = state.purge_audit_logs(true).await.unwrap().unwrap();
+        assert!(dry.contains(&(utils::retention::AuditKind::Clipboard, 1)) && dry.contains(&(utils::retention::AuditKind::Console, 1)), "{dry:?}");
         assert_eq!(count("audit_clipboard").await, 2, "dry run deletes nothing");
 
         let run = state.purge_audit_logs(false).await.unwrap().unwrap();
-        assert!(run.contains(&(utils::retention::AuditKind::Clipboard, 1)));
-        assert_eq!(count("audit_clipboard").await, 1);
-        assert_eq!(count("audit_console").await, 2, "0 keeps every row");
+        assert!(run.contains(&(utils::retention::AuditKind::Clipboard, 1)) && run.contains(&(utils::retention::AuditKind::Console, 1)), "{run:?}");
+        assert_eq!((count("audit_clipboard").await, count("audit_console").await), (1, 1), "one limit for every kind");
         let last = state.audit_purge_last().await.unwrap().unwrap();
-        assert_eq!(last.deleted.get("clipboard"), Some(&1));
+        assert_eq!((last.deleted.get("clipboard"), last.deleted.get("console")), (Some(&1), Some(&1)));
     }
 
     #[tokio::test]
@@ -2637,7 +2643,7 @@ mod tests {
             sqlx::query(&format!("INSERT INTO audit_conn_event (guid, conn_guid, action) VALUES ('{g}-c'::bytea, '{g}'::bytea, 'close')"))
                 .execute(pool).await.unwrap();
         }
-        state.set_audit_retention(&utils::retention::AuditRetention { conn: 30, ..Default::default() }).await.unwrap();
+        state.set_audit_retention(&utils::retention::AuditRetention { days: 30 }).await.unwrap();
         let dry = state.purge_audit_logs(true).await.unwrap().unwrap();
         assert!(dry.contains(&(utils::retention::AuditKind::Conn, 1)));
         let run = state.purge_audit_logs(false).await.unwrap().unwrap();
@@ -2667,7 +2673,7 @@ mod tests {
         let store = state.audit_export_store();
         store.put_config(&AuditExportConfig { running: true, epoch: 1, ..Default::default() }).await.unwrap();
         assert_eq!(store.put_positions(&ExportPositions::starting(1, pos)).await, Some(true));
-        state.set_audit_retention(&AuditRetention { clipboard: 30, conn: 30, ..Default::default() }).await.unwrap();
+        state.set_audit_retention(&AuditRetention { days: 30 }).await.unwrap();
 
         let run = state.purge_audit_logs(false).await.unwrap().unwrap();
         assert!(run.contains(&(AuditKind::Clipboard, 1)) && run.contains(&(AuditKind::Conn, 1)), "{run:?}");
@@ -2676,7 +2682,7 @@ mod tests {
         let conn: Vec<Vec<u8>> = sqlx::query_scalar("SELECT guid FROM audit_conn_event ORDER BY guid").fetch_all(pool).await.unwrap();
         assert_eq!(conn, vec![b"b".to_vec(), b"b-c".to_vec()]);
         let held = state.audit_purge_last().await.unwrap().unwrap().held;
-        assert_eq!((held.get("clipboard"), held.get("conn"), held.get("file")), (Some(&pos.timestamp()), Some(&pos.timestamp()), None));
+        assert!(AuditKind::ALL.iter().all(|k| held.get(k.key()) == Some(&pos.timestamp())), "one limit: every kind is held, {held:?}");
 
         store.put_config(&AuditExportConfig { running: false, epoch: 1, ..Default::default() }).await.unwrap();
         let run = state.purge_audit_logs(false).await.unwrap().unwrap();
@@ -2695,7 +2701,7 @@ mod tests {
         let store = state.audit_export_store();
         store.put_config(&AuditExportConfig { running: true, epoch: 1, ..Default::default() }).await.unwrap();
         assert_eq!(store.put_positions(&ExportPositions::starting(1, pos)).await, Some(true));
-        state.set_audit_retention(&AuditRetention { clipboard: 30, ..Default::default() }).await.unwrap();
+        state.set_audit_retention(&AuditRetention { days: 30 }).await.unwrap();
 
         let held = state.audit_purger().run(false).await.unwrap().unwrap();
         assert!(held.contains(&(AuditKind::Clipboard, 0)), "{held:?}");
@@ -2710,7 +2716,7 @@ mod tests {
         sqlx::query("INSERT INTO audit_clipboard (guid, remote, type, format, size, info, created_at) \
              VALUES (gen_random_uuid()::text::bytea, 'd'::bytea, 0, 'text', 1, '{}', now() - interval '1000 days')")
             .execute(pool).await.unwrap();
-        for bad in [r#"{"clipboard":5}"#, "not json", r#"{"conn":4294967295}"#] {
+        for bad in [r#"{"days":5}"#, "not json", r#"{"days":4294967295}"#, r#"{"days":-1}"#] {
             state.db.put_setting("audit_retention", bad).await.unwrap();
             let e = state.purge_audit_logs(false).await.unwrap_err();
             assert!(e.starts_with("audit purge: "), "{e}");

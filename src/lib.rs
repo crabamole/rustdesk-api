@@ -1002,23 +1002,24 @@ async fn admission_webhook_info(webhook: &State<WebhookState>, _user: Authentica
     })
 }
 
-/// Audit retention policy, its defaults and the last purge.
+/// Days every audit log is kept, the default and the last purge.
 #[derive(serde::Serialize, rocket_okapi::JsonSchema)]
 struct AuditRetentionResponse {
-    limits: utils::retention::AuditRetention,
-    defaults: utils::retention::AuditRetention,
+    /// 0 keeps every row.
+    days: u32,
+    default: u32,
     last_purge: Option<utils::retention::AuditPurgeRun>,
 }
 
 async fn audit_retention_response(state: &ApiState) -> Result<Json<AuditRetentionResponse>, (Status, String)> {
-    let limits = state.audit_retention().await.ok_or((Status::InternalServerError, "cannot read the policy".to_string()))?;
+    let r = state.audit_retention().await.ok_or((Status::InternalServerError, "cannot read the policy".to_string()))?;
     let last_purge = state.audit_purge_last().await.ok_or((Status::InternalServerError, "cannot read the last purge".to_string()))?;
-    Ok(Json(AuditRetentionResponse { limits, defaults: utils::retention::AuditRetention::defaults(), last_purge }))
+    Ok(Json(AuditRetentionResponse { days: r.days, default: utils::retention::DEFAULT_DAYS, last_purge }))
 }
 
 /// # Audit retention
 ///
-/// Admin-only. Days each kind of audit log is kept (0 keeps every row) and the last purge
+/// Admin-only. Days every audit log is kept (0 keeps every row), the default and the last purge
 /// (design-audit-retention.md).
 #[openapi(tag = "audit")]
 #[get("/api/audit/retention")]
@@ -1028,8 +1029,8 @@ async fn audit_retention_get(state: &State<ApiState>, _user: AuthenticatedAdmin)
 
 /// # Set audit retention
 ///
-/// Admin-only. A kind left out keeps its value. Each limit is 0 or 7 to 3650 days; 400 names
-/// the first value out of range, and nothing is saved then.
+/// Admin-only. Days every audit log is kept: 0 keeps every row, otherwise 7 to 3650. 400 for a
+/// value out of range; nothing is saved then.
 #[openapi(tag = "audit")]
 #[put("/api/audit/retention", format = "application/json", data = "<request>")]
 async fn audit_retention_put(
@@ -1038,7 +1039,8 @@ async fn audit_retention_put(
     request: Json<utils::retention::AuditRetentionUpdate>,
 ) -> Result<Json<AuditRetentionResponse>, (Status, String)> {
     let old = state.audit_retention().await.ok_or((Status::InternalServerError, "cannot read the policy".to_string()))?;
-    let new = old.apply(&request).map_err(|e| (Status::BadRequest, e))?;
+    let new = utils::retention::AuditRetention { days: request.days };
+    new.validate().map_err(|e| (Status::BadRequest, e))?;
     state.set_audit_retention(&new).await.ok_or((Status::InternalServerError, "cannot save the policy".to_string()))?;
     state
         .log_console(

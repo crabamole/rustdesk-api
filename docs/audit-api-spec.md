@@ -517,17 +517,18 @@ real client address only when the proxies are configured as trusted
 
 ### 12.3 Retention
 
-Implemented **[I]**. Each kind of audit log has its own limit in days. 0 keeps every row; any other
-value must be 7 to 3650. The defaults apply until an admin changes them.
+Implemented **[I]**. One limit in days applies to every audit log. 0 keeps every row; any other
+value must be 7 to 3650. The default is 365 days. It applies until an admin changes the limit.
+The purge runs table by table:
 
-| Kind | Table | Default (days) |
-|---|---|---|
-| `conn` | `audit_conn_event` | 365 |
-| `file` | `audit_file` | 365 |
-| `login` | `audit_login` | 365 |
-| `alarm` | `audit_alarm` | 365 |
-| `clipboard` | `audit_clipboard` | 365 |
-| `console` | `audit_console` | 730 |
+| Kind | Table |
+|---|---|
+| `conn` | `audit_conn_event` |
+| `file` | `audit_file` |
+| `login` | `audit_login` |
+| `alarm` | `audit_alarm` |
+| `clipboard` | `audit_clipboard` |
+| `console` | `audit_console` |
 
 Connection records are append-only events (`open`, `authorized`, `note`, `disconnect_request`,
 `close`, docs/design-audit-export.md). The purge deletes a connection with all its events, by the
@@ -537,20 +538,21 @@ time of its `open` event; the count is connections.
 up first. While it runs, the new api-server answers `/livez` but not `/readyz`, so it gets no
 traffic and is not restarted; audit writes and audit pages on running replicas wait for the
 lock. One minute after the first
-start, the default policy deletes conn, file, login, alarm and clipboard rows older than 365 days
-and console rows older than 730 days. To keep every row, insert this
+start, the default policy deletes audit rows older than 365 days. To keep every row, insert this
 before the upgrade:
 
 ```sql
-INSERT INTO settings(key,value) VALUES ('audit_retention','{"conn":0,"file":0,"login":0,"alarm":0,"clipboard":0,"console":0}');
+INSERT INTO settings(key,value) VALUES ('audit_retention','{"days":0}');
 ```
 
-- `GET /api/audit/retention` (admin) returns `limits`, `defaults` and `last_purge`
+- The limit is stored in `settings`, key `audit_retention`, value `{"days":365}`. A stored value
+  without `days` takes the default. A stored value that is not valid JSON, or a `days` out of
+  range, stops the purge: it deletes nothing and logs the error.
+- `GET /api/audit/retention` (admin) returns `days`, `default` and `last_purge`
   (`at` in Unix seconds, `deleted` rows per kind).
-- `PUT /api/audit/retention` (admin) takes any subset of the kinds; a kind left out keeps its value.
-  A value out of range gives 400 that names it, and nothing is saved. Each change writes a console
-  row (§9.4, `iop` 32).
-- The console "Audit log" page has a Retention section to read and set the limits.
+- `PUT /api/audit/retention` (admin) takes `{"days":N}`. A value out of range gives 400, and
+  nothing is saved. Each change writes a console row (§9.4, `iop` 32).
+- The console "Server settings" page has a Retention section to read and set the limit.
 - Each api-server replica purges once an hour. A Postgres advisory lock lets one replica purge at a
   time. Rows with `created_at` older than the limit are deleted.
 - CLI: `rustdesk-api audit purge [--dry-run]` purges now, or prints the rows each kind would lose.
@@ -621,7 +623,7 @@ Legend: ✅ conforms · ⚠️ partial / deviates · ❌ missing
 | §15 `GET /api/audits/clipboard` (ours) | ✅ | Admin only; newest first; same query parameters as §9.1. |
 | §9 `GET /api/audits/login` (ours) | ✅ | OIDC sign-ins with outcome; console "Logins" tab. |
 | §9.3 console UI (logs pages, disconnect, edit note, CSV export) | ⚠️ | Webconsole has a new "Audit log" page (conn/file/clipboard/alarm/login). Edit-note-from-console and CSV export are not implemented. |
-| §9.3 retention | ✅ | Per-kind limit in days, set in the console or `PUT /api/audit/retention`; hourly purge and CLI `audit purge` (§12.3). |
+| §9.3 retention | ✅ | One limit in days, set in the console or `PUT /api/audit/retention`; hourly purge and CLI `audit purge` (§12.3). |
 | §9.3 visibility / permissions | ❌ | No `audits.view` / `audits.edit` model; nothing to read anyway. |
 | §9.4 console audit (`audit_console`) | ✅ | Admin and CLI changes logged (typ 0–4, Pro's codes plus 23–26); CLI rows have no operator and `info.via = "cli"`; console shown as "CLI". |
 | §12.1 write validation | ✅ | conn/file/alarm/clipboard records, heartbeats and sysinfo only with a valid device signature (401 otherwise). Refs bound to their target device. |
