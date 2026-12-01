@@ -191,7 +191,7 @@ State      Sending — position 2026-12-01 10:05, 3 s behind   [ Stop export ] [
 | key | value |
 |---|---|
 | `audit_export` | kinds, content on/off, content cap, state |
-| `audit_export_position` | one position per table: `{"conn":{"t":"…","guid":"…"},…}`, plus the run state every replica shows: `epoch`, `through`, `failing_since`, `last_error` |
+| `audit_export_position` | one position per table under `kinds`: `{"kinds":{"conn":{"t":"…","guid":"…"},…},…}`, plus the run state every replica shows: `epoch`, `through`, `failing_since`, `last_error` |
 | `audit_export_last_test` | time and result of the last test |
 
 **Device:** the heartbeat reply gets a field `audit_content`, for example
