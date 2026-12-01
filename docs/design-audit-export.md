@@ -1,0 +1,197 @@
+# Design: Audit Log Export (OTLP) with Optional Clipboard Content
+
+**Status: design, not implemented.**
+
+## Goal
+
+The api-server sends audit records to the customer's SIEM as they happen, through the
+OpenTelemetry protocol (OTLP). Any SIEM that takes OTLP through an OpenTelemetry Collector can
+receive them (Splunk through the Collector's HEC exporter, Elastic, Microsoft Sentinel, Grafana
+Loki, and others). An administrator chooses which kinds of audit records go out.
+
+Optionally, the text of clipboard transfers goes out too, in both directions. The api-server never
+stores that text. It passes the text through to the export and forgets it.
+
+## Today
+
+- Audit records are stored in six tables: `audit_conn`, `audit_file`, `audit_login`,
+  `audit_alarm`, `audit_console`, `audit_clipboard` (`docs/audit-api-spec.md`).
+- The clipboard records hold sizes only (`type` 1 viewer → device, `type` 2 device → viewer).
+- The `settings (key, value)` table holds the retention policy and the last purge.
+- The retention purge runs on one replica, chosen with `pg_try_advisory_lock`.
+- The heartbeat reply already carries a server value that devices apply (`admission`).
+
+## Design
+
+### Transport
+
+- OTLP/HTTP with protobuf: `POST <endpoint>/v1/logs`, body `ExportLogsServiceRequest`, gzip.
+- The message types come from the `opentelemetry-proto` crate. The sender is our own code on the
+  existing `reqwest` 0.12. We do not use the OpenTelemetry SDK, because its batch processor drops
+  records without telling the caller, and it gives no result per batch.
+- The api-server pushes. It opens no port, and nothing scrapes it.
+
+### Record format
+
+Each audit row is one `LogRecord`.
+
+- `event_name`: a fixed name per kind (catalogue below).
+- `time_unix_nano`: the row's `created_at`. `severity_number`: 9 (INFO).
+- Resource: `service.name` = `rustdesk-api`, `service.version`, `service.instance.id` (pod name).
+- Attributes: few and flat, because some receivers index every attribute.
+  - Semantic-convention names where they exist: `client.address`, `user.name`.
+  - `rustdesk.*` for the rest: `rustdesk.audit.guid`, `rustdesk.device.id`,
+    `rustdesk.peer.id`, `rustdesk.ocsf.class_uid` (routing hint), and kind-specific fields such
+    as `rustdesk.clipboard.direction` and `rustdesk.clipboard.size`.
+  - Never clipboard content.
+- Body: a map. For a kind with an OCSF 1.3 class, the map has that class's shape
+  (`class_uid`, `activity_id`, `metadata.version` = `1.3.0`, …). OCSF 1.3 is the version that
+  current OCSF consumers accept. Clipboard and role changes have OCSF classes only from 1.9, so
+  their body is our own documented map until consumers accept 1.9.
+- The OTLP `schema_url` names the semantic-conventions version used.
+
+### Event catalogue
+
+| Kind (table) | `event_name` | Body |
+|---|---|---|
+| Connection (`audit_conn`) | `rustdesk.audit.conn` | OCSF 4001 Network Activity (open, close) |
+| File (`audit_file`) | `rustdesk.audit.file` | OCSF 4010 Network File Activity |
+| Login (`audit_login`) | `rustdesk.audit.login` | OCSF 3002 Authentication |
+| Alarm (`audit_alarm`) | `rustdesk.audit.alarm` | OCSF 2004 Detection Finding |
+| Console (`audit_console`) | `rustdesk.audit.console` | OCSF 3004 Entity Management; role changes: our own map |
+| Clipboard (`audit_clipboard`) | `rustdesk.audit.clipboard` | our own map: `type`, `format`, `size`, `orig_size`, `truncated` |
+| Clipboard content | `rustdesk.audit.clipboard.content` | the clipboard map, plus `content`, `content_truncated` |
+| Test | `rustdesk.audit.test` | the string `test from rustdesk-api` |
+
+`docs/audit-export.md` lists every attribute and body field per kind, and the versions. It is
+the contract that SIEM mappings are written against.
+
+### Clipboard content
+
+- With content on, one clipboard transfer gives two records with the same
+  `rustdesk.audit.guid`:
+  - `rustdesk.audit.clipboard`: metadata, from the database (guaranteed, below).
+  - `rustdesk.audit.clipboard.content`: the same metadata attributes plus the text in the body
+    (best effort). It answers "who copied what, where, when" alone; no join is needed.
+- A metadata record without its content record means the content was lost.
+- The text is only in the body, never in an attribute.
+- The device adds `content` (cut to the content cap at a character boundary) and
+  `content_truncated` to its clipboard audit call, for `type` 1 and `type` 2. If the request
+  body would exceed the api-server's 2 MiB JSON limit, the device sends the record without
+  content and sets `content_dropped`.
+- The api-server stores the metadata row as today and never the text. It puts the content record
+  in a memory queue of at most 16 MiB in the replica that received the call, and that replica
+  sends it at once. When the queue is full, or after 3 failed tries, the record is dropped and
+  the api-server logs one line with the guid (never the text).
+- Content is never sent later: it was never stored. Content written while the export is stopped,
+  or before content was turned on, never goes out.
+
+### Delivery of metadata
+
+- One replica sends, chosen with `pg_try_advisory_lock` (as the retention purge). When it stops,
+  another replica takes over at the stored position.
+- Each table has a position: a time and a guid. The exporter reads
+  `WHERE (created_at, guid) > ($t, $guid) ORDER BY created_at, guid`, for the kinds that are on,
+  in batches of up to 500 records or 1 MiB.
+- After an HTTP 2xx, the position moves in memory. It is written to `settings` every 60 seconds
+  while it moves, and on Stop and on a clean shutdown. After a crash the next exporter re-sends
+  up to 60 seconds of records with the same guids (at-least-once delivery).
+- On an error the exporter retries with backoff from 1 s to 5 min. The position does not move,
+  so nothing is lost. The console shows the error.
+- A kind that is off is skipped as its position moves on; turning it on sends its rows from then.
+
+### Settings
+
+**Chart** (only what the console must not change):
+
+```yaml
+auditExport:
+  endpoint: https://otel-collector.example:4318   # base URL; records go to <endpoint>/v1/logs
+  headersSecret: ""        # Secret whose keys become HTTP headers (for example Authorization)
+  caSecret: ""             # optional CA bundle, client certificate and key (mTLS)
+```
+
+Without `endpoint`, the export is off, the console shows "not configured", and devices never send
+content. The destination is in the chart so that a console administrator cannot redirect audit
+data, and because it goes with the Secret and the network egress rule.
+
+**Console** (Audit log → Export; administrators only):
+
+```
+Endpoint   https://otel-collector.example:4318 (from the chart)   [ Send test record ]
+           Last test: 2026-12-01 10:02 — OK (HTTP 200, 120 ms)
+Send       [x] Connections [x] Files [x] Logins [ ] Alarms [x] Console [x] Clipboard
+           [ ] Clipboard content   Content cap [ 64 ] KiB             [ Save settings ]
+State      Sending — position 2026-12-01 10:05, 3 s behind   [ Stop export ] [ Export from… ]
+```
+
+- "Save settings" stores the kinds and the content settings. It never starts or stops sending.
+- The content cap is 1 to 1024 KiB, default 64.
+- "Start export…" (when stopped) opens a dialog:
+  - "Continue from <position>" (default when an earlier position exists): no gap.
+  - "From now" (default on the first start): skips rows written while stopped.
+  - "From <date and time>": history or a re-send.
+- "Export from…" (when sending) moves the position to a chosen time.
+- The dialogs say that a time before the current position re-sends records (same guids), and
+  that content is never re-sent.
+- The State row shows Stopped, Sending (position and lag), or Failing (since when, last error).
+- "Send test record" sends one `rustdesk.audit.test` record, also while stopped, and shows the
+  HTTP status and time, or the error.
+- Each Save, Start, Stop, Export from and test goes to the console audit log, with old and new
+  values.
+
+**Storage** (`settings` table):
+
+| key | value |
+|---|---|
+| `audit_export` | kinds, content on/off, content cap, state |
+| `audit_export_position` | one position per table: `{"conn":{"t":"…","guid":"…"},…}` |
+| `audit_export_last_test` | time and result of the last test |
+
+**Device:** the heartbeat reply gets a field `audit_content`, for example
+`{"on":true,"max":65536}`. A missing field means off. The api-server sends "on" only while an
+endpoint is configured, the export is started and content is on.
+
+## API
+
+Administrators only:
+
+- `GET /api/audit/export`: settings, state, position, lag, last error, last test.
+- `PUT /api/audit/export/settings`: kinds, content, cap.
+- `POST /api/audit/export/start`: `{"from":"continue"|"now"|"<RFC 3339 time>"}`.
+- `POST /api/audit/export/stop`.
+- `POST /api/audit/export/test`.
+
+## Errors
+
+- Endpoint unreachable, TLS error, or a non-2xx reply: retry with backoff; State shows Failing.
+- HTTP 400 for one batch (a record the receiver refuses): log it, skip that batch once and move
+  on, so one bad record does not block the export. The skip is in the server log with the guids.
+- The api-server restarts: the exporter starts again from the stored position if the state is
+  Sending.
+
+## Limits
+
+- Content is best effort: it is lost when the queue is full, the endpoint is down, or the pod
+  stops before sending. The metadata record still arrives.
+- Delivery of metadata is at least once: duplicates after a crash or after "Export from".
+- The OCSF bodies follow 1.3; clipboard and role changes use our own map.
+- No SIEM maps these records into its own security model by itself; the customer writes a small
+  mapping against `docs/audit-export.md`.
+- Older devices send no content.
+
+## Version Pairing
+
+The next rustdesk-api release (export, console, heartbeat field). Content also needs the next
+client release on devices. Metadata export works with any client.
+
+## Tests
+
+- Unit: one row of each kind to a `LogRecord`; position ordering (time plus guid); the content
+  queue drops at its limit; the device cuts content at a character boundary.
+- Integration (`make test`): a fake OTLP receiver checks start, stop, continue, "Export from";
+  re-send after a forced restart; a 401 shown in the state; content only while on, and never in
+  the database.
+- E2E: an OpenTelemetry Collector with a file exporter in the test deployment. A connection and a
+  clipboard paste with content on appear in its output with the right attributes; the text is
+  not in PostgreSQL.
