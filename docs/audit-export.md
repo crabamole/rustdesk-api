@@ -87,7 +87,7 @@ One record per connection event; group them by `rustdesk.conn.guid`.
 Body: `activity_id` 1 `Open` (`open`), 2 `Close` (`close`), 99 with `activity_name` = the action
 (`authorized`, `note`, `disconnect_request`); `src_endpoint {uid: peer id, ip}`,
 `dst_endpoint {uid: device id}`, `actor.user.name`; `unmapped {conn_guid, action, conn_type, note, info}`.
-`info` of `open`: `id`, `uuid`, `conn_id`, `session_id`, `nonce`, `ip` (a fallback row, created at `authorized`, has only `id`, `uuid`, `conn_id`, `nonce`); of `authorized`:
+`info` of `open`: `id`, `conn_id`, `session_id`, `nonce`, `ip` (a fallback row, created at `authorized`, has only `id`, `conn_id`, `nonce`); of `authorized`:
 `session_id`, `peer_name`, `primary_auth`, `two_factor`, `peer_hostname`, `peer_os`,
 `peer_login_ip` (`peer_hostname`, `peer_os` and `peer_login_ip` exist only when known), `nonce`; of `close`: `reason` (`device`, `replaced`, `not_alive`, `migrated`).
 

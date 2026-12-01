@@ -24,7 +24,7 @@ const CONN: &str = "SELECT a.guid, a.created_at, jsonb_build_object(\
     'action', a.action, \
     'conn_guid', CASE WHEN length(a.conn_guid) = 16 THEN encode(a.conn_guid, 'hex')::uuid::text ELSE encode(a.conn_guid, 'hex') END, \
     'device_id', convert_from(o.remote, 'UTF8'), 'peer_id', convert_from(a.local, 'UTF8'), 'conn_type', a.type, \
-    'note', a.note, 'user', u.name, 'ip', o.info::jsonb->>'ip', 'info', a.info::jsonb) AS fields \
+    'note', a.note, 'user', u.name, 'ip', o.info::jsonb->>'ip', 'info', a.info::jsonb - 'uuid') AS fields \
     FROM audit_conn_event a \
     LEFT JOIN audit_conn_event o ON o.guid = a.conn_guid AND o.action = 'open' \
     LEFT JOIN \"user\" u ON u.guid = o.\"user\"";
@@ -212,7 +212,7 @@ mod tests {
     async fn every_kind_reads_its_fields() {
         let db = db().await;
         for sql in [
-            "INSERT INTO audit_conn_event (guid, conn_guid, action, remote, info) VALUES ('o'::bytea, 'o'::bytea, 'open', 'dev1'::bytea, '{\"ip\":\"203.0.113.5\"}')",
+            "INSERT INTO audit_conn_event (guid, conn_guid, action, remote, info) VALUES ('o'::bytea, 'o'::bytea, 'open', 'dev1'::bytea, '{\"ip\":\"203.0.113.5\",\"uuid\":\"dXVpZA==\"}')",
             "INSERT INTO audit_conn_event (guid, conn_guid, action, type, local) VALUES ('au'::bytea, 'o'::bytea, 'authorized', 0, 'v1'::bytea)",
             "INSERT INTO audit_file (guid, remote, local, type, path, is_file, info) VALUES ('f'::bytea, 'dev1'::bytea, 'v1'::bytea, 1, '/tmp/a', 1, '{\"conn_id\":3,\"info\":{\"ip\":\"203.0.113.5\"}}')",
             "INSERT INTO audit_login (outcome, client, user_name, ip) VALUES ('ok', 'native', 'bob', '203.0.113.5')",
@@ -230,6 +230,7 @@ mod tests {
         }
         assert_eq!((fields[0].len(), fields[0][1]["action"].as_str(), fields[0][1]["device_id"].as_str()), (2, Some("authorized"), Some("dev1")));
         assert_eq!(fields[0][0]["ip"], "203.0.113.5");
+        assert_eq!((fields[0][0]["info"].get("uuid"), &fields[0][0]["info"]["ip"]), (None, &serde_json::json!("203.0.113.5")), "the device uuid is not exported");
         assert_eq!((fields[1][0]["path"].as_str(), fields[1][0]["is_file"].as_bool(), fields[1][0]["ip"].as_str()), (Some("/tmp/a"), Some(true), Some("203.0.113.5")));
         assert_eq!(fields[2][0]["user"], "bob");
         assert_eq!(fields[3][0]["alarm_type"], 9);
