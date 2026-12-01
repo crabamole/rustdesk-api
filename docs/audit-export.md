@@ -29,7 +29,7 @@ field. Write SIEM mappings against it. Design and limits: [design-audit-export.m
 |---|---|
 | `service.name` | `rustdesk-api` |
 | `service.version` | the api-server version |
-| `service.instance.id` | the pod name (`POD_NAME`), or the host name |
+| `service.instance.id` | `POD_NAME`, then `HOSTNAME`, then `/etc/hostname`, then `unknown` |
 
 ## Every record
 
@@ -37,12 +37,12 @@ field. Write SIEM mappings against it. Design and limits: [design-audit-export.m
 |---|---|
 | `event_name` | per kind, below |
 | `time_unix_nano` | when the record was written (`created_at`) |
-| `observed_time_unix_nano` | when it was sent |
+| `observed_time_unix_nano` | when the batch was built |
 | `severity_number` / `severity_text` | 9 / `INFO` |
-| attribute `rustdesk.audit.guid` | the record's guid (UUID text); stable across re-sends |
+| attribute `rustdesk.audit.guid` | the record's guid: UUID text for a 16-byte guid, lowercase hex otherwise; stable across re-sends. `rustdesk.conn.guid` follows the same rule |
 | attribute `rustdesk.ocsf.class_uid` | the OCSF class of the body (int); absent for our own maps |
 
-Attributes with no value are left out. Clipboard text is never in an attribute.
+Attributes with no value are left out. Keys with a null value are also left out of bodies, at any depth. Clipboard text is never in an attribute.
 
 ## Kinds
 
@@ -62,6 +62,14 @@ Every OCSF body has `class_uid`, `category_uid`, `activity_id`, `activity_name`,
 `metadata` `{version: "1.3.0", uid: <guid>, product: {name: "rustdesk-api", vendor_name: "crabamole", version}}`.
 Fields without an OCSF place are under `unmapped`.
 
+| Kind | `class_uid` | `category_uid` |
+|---|---|---|
+| conn | 4001 | 4 |
+| file | 4010 | 4 |
+| login | 3002 | 3 |
+| alarm | 2004 | 2 |
+| console | 3004 | 3 |
+
 ### `rustdesk.audit.conn`
 
 One record per connection event; group them by `rustdesk.conn.guid`.
@@ -79,9 +87,9 @@ One record per connection event; group them by `rustdesk.conn.guid`.
 Body: `activity_id` 1 `Open` (`open`), 2 `Close` (`close`), 99 with `activity_name` = the action
 (`authorized`, `note`, `disconnect_request`); `src_endpoint {uid: peer id, ip}`,
 `dst_endpoint {uid: device id}`, `actor.user.name`; `unmapped {conn_guid, action, conn_type, note, info}`.
-`info` of `open`: `id`, `uuid`, `conn_id`, `session_id`, `nonce`, `ip`; of `authorized`:
+`info` of `open`: `id`, `uuid`, `conn_id`, `session_id`, `nonce`, `ip` (a fallback row, created at `authorized`, has only `id`, `uuid`, `conn_id`, `nonce`); of `authorized`:
 `session_id`, `peer_name`, `primary_auth`, `two_factor`, `peer_hostname`, `peer_os`,
-`peer_login_ip`, `nonce`; of `close`: `reason` (`device`, `replaced`, `not_alive`, `migrated`).
+`peer_login_ip` (`peer_hostname`, `peer_os` and `peer_login_ip` exist only when known), `nonce`; of `close`: `reason` (`device`, `replaced`, `not_alive`, `migrated`).
 
 ### `rustdesk.audit.file`
 
@@ -103,13 +111,37 @@ Body: `activity_id` 1 `Logon`; `status_id` 1 and `status` `Success` (outcome `ok
 Attributes: `rustdesk.device.id`, `user.name`, `rustdesk.alarm.type` (audit-api-spec.md §6).
 Body: `activity_id` 1 `Create`; `finding_info {uid, title, types}`;
 `unmapped {alarm_type, device_id, user, conn_id, info}`.
+`finding_info.title` and `finding_info.types[0]` carry the label below. `finding_info.uid` is the guid.
+
+| Alarm type | Label |
+|---|---|
+| 0 | Access outside the IP whitelist |
+| 1 | Over 30 consecutive access attempts |
+| 2 | Multiple access attempts within one minute |
+| 3 | Over 30 consecutive login attempts |
+| 4 | Multiple login attempts within one minute |
+| 5 | Multiple login attempts within one hour |
+| 6 | Too many attempts from an IPv6 prefix |
+| 7 | Terminal login backoff |
+| 8 | Terminal login busy |
+| 9 | Session scope violation |
+| 10 | Access outside the ID whitelist |
+| other `n` | `Alarm n` |
 
 ### `rustdesk.audit.console`
 
 Attributes: `user.name` (the operator; absent for the CLI), `rustdesk.console.iop`
 (audit-api-spec.md §9.4).
 Body: `activity_id` 1 `Create`, 3 `Update`, 4 `Delete` or 99 `Other` by `iop`; `actor.user.name`;
-`entity {type: Group|User|Device|Address book|Policy|Audit, data: <info>}`; `unmapped {area, iop}`.
+`entity {type: Group|User|Device|Address book|Policy|Audit|Other, data: <info>}`; `unmapped {area, iop}`.
+
+| `activity_id` | `activity_name` | `iop` (label) |
+|---|---|---|
+| 1 | Create | 1 Add Group, 2 Add User, 15 Add Address Book, 20 Add AB Permission |
+| 4 | Delete | 4 Delete Groups, 13 Delete User, 16 Delete Address Book, 21 Delete AB Permission |
+| 3 | Update | 6 Enable Users, 7 Disable Users, 10 Update Group, 11 Update User, 17 Change Address Book Name, 25 Update Policy, 27 Reset Device Key, 28 Device Key Changed, 29 Admit Device, 30 Reject Device, 31 Set Device Pending, 32 Update Audit Retention, 33 Update Audit Export |
+| 99 | Other | 0 User Login, 3 Add Device, 5 Disconnect Device, 8 Enable Devices, 9 Disable Devices, 12 Update Device, 14 Delete Device, 18 Delete Devices in AB Recycle Bin, 19 Empty AB Recycle Bin, 22 Update AB Permission, 26 Re-push Policy, 34 Start Audit Export, 35 Stop Audit Export, 36 Move Audit Export Position, 37 Send Audit Export Test |
+
 Role changes (`iop` 23 promote, 24 demote) have no OCSF 1.3 class: body
 `{type: "role_change", action: "promote"|"demote", operator, info, time}` and no `rustdesk.ocsf.class_uid`.
 
@@ -118,7 +150,7 @@ Role changes (`iop` 23 promote, 24 demote) have no OCSF 1.3 class: body
 Attributes: `rustdesk.device.id`, `rustdesk.peer.id`, `user.name`, `client.address`,
 `rustdesk.clipboard.direction` (1 viewer → device, 2 device → viewer), `rustdesk.clipboard.size`.
 Body (own map): `{type, format, size, orig_size, truncated}`; `format` is `text`, `rtf` or `html`;
-`orig_size` and `truncated` describe the policy cut of `type` 2.
+`type` equals `rustdesk.clipboard.direction`. `orig_size` and `truncated` describe the policy cut of `type` 2; `type` 1 has neither. An absent `truncated` means false.
 
 ### `rustdesk.audit.clipboard.content`
 
@@ -130,5 +162,5 @@ record means the content was lost. The api-server never stores the text.
 
 ## Test record
 
-`POST /api/audit/export/test` sends one `rustdesk.audit.test` record and waits for the reply.
+`POST /api/audit/export/test` sends one `rustdesk.audit.test` record. It uses the send time and carries only `rustdesk.audit.guid` (a random UUID). It and waits for the reply.
 The request can take up to 30 s (the sender timeout).
