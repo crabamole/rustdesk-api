@@ -6,11 +6,9 @@ use opentelemetry_proto::tonic::{
     logs::v1::LogRecord,
 };
 use prost::Message;
-#[allow(unused_imports)]
 use rocket::http::{ContentType, Header, Status};
 use rocket::local::asynchronous::Client;
 use rustdesk_api::build_rocket_with_db;
-#[allow(unused_imports)]
 use serde_json::{json, Value};
 use std::future::Future;
 use std::io::Read;
@@ -129,7 +127,6 @@ async fn client_on(db_url: &str, endpoint: Option<&str>) -> Client {
     Client::tracked(build_rocket_with_db(figment, db_url).await).await.unwrap()
 }
 
-#[allow(dead_code)]
 async fn login_admin(client: &Client) -> String {
     let state = client.rocket().state::<state::ApiState>().unwrap();
     state.test_oidc_login(&"admin".to_string()).await;
@@ -138,7 +135,6 @@ async fn login_admin(client: &Client) -> String {
     token.to_base64()
 }
 
-#[allow(dead_code)]
 fn auth(token: &str) -> Header<'static> {
     Header::new("Authorization", format!("Bearer {token}"))
 }
@@ -225,4 +221,89 @@ async fn test_export_failing_shows_the_error_and_holds_the_position() {
     r.status.store(200, Ordering::SeqCst);
     assert!(r.wait(|r| r.console_with("m-held") == 1).await, "the refused batch goes out once the receiver takes it");
     assert!(eventually(|| async move { s.positions().await.flatten().is_some_and(|p| p.failing_since.is_none()) }).await);
+}
+
+async fn api(client: &Client, token: &str, method: &str, path: &str, body: Option<&str>) -> (Status, Value) {
+    let req = match method {
+        "GET" => client.get(path.to_string()),
+        "PUT" => client.put(path.to_string()),
+        _ => client.post(path.to_string()),
+    }
+    .header(auth(token));
+    let req = match body {
+        Some(b) => req.header(ContentType::JSON).body(b.to_string()),
+        None => req,
+    };
+    let resp = req.dispatch().await;
+    let status = resp.status();
+    (status, resp.into_json().await.unwrap_or(Value::Null))
+}
+
+#[rocket::async_test]
+async fn test_export_api_round_trip() {
+    let r = receiver().await;
+    let client = client_on(&fresh_db().await, Some(&r.url)).await;
+    let admin = login_admin(&client).await;
+    let (s, body) = api(&client, &admin, "GET", "/api/audit/export", None).await;
+    assert_eq!((s, body["state"].as_str(), body["endpoint"].as_str()), (Status::Ok, Some("stopped"), Some(r.url.as_str())));
+    assert_eq!(body["settings"]["content_cap_kib"], 64);
+
+    for bad in [r#"{"content_cap_kib":0}"#, r#"{"content_cap_kib":2048}"#, r#"{"contnet":true}"#] {
+        assert_ne!(api(&client, &admin, "PUT", "/api/audit/export/settings", Some(bad)).await.0, Status::Ok, "{bad}");
+    }
+    let (s, body) = api(&client, &admin, "PUT", "/api/audit/export/settings", Some(r#"{"kinds":{"alarm":false},"content":true,"content_cap_kib":128}"#)).await;
+    assert_eq!((s, body["settings"]["kinds"]["alarm"].as_bool(), body["state"].as_str()), (Status::Ok, Some(false), Some("stopped")), "saving never starts");
+
+    assert_eq!(api(&client, &admin, "POST", "/api/audit/export/start", Some(r#"{"from":"continue"}"#)).await.0, Status::Conflict);
+    assert_eq!(api(&client, &admin, "POST", "/api/audit/export/start", Some(r#"{"from":"yesterday"}"#)).await.0, Status::BadRequest);
+    let (s, body) = api(&client, &admin, "POST", "/api/audit/export/start", Some(r#"{"from":"now"}"#)).await;
+    assert_eq!((s, body["state"].as_str()), (Status::Ok, Some("sending")));
+    assert!(body["position"]["kinds"]["conn"]["t"].is_string());
+    let (s, _) = api(&client, &admin, "POST", "/api/audit/export/start", Some(r#"{"from":"2026-01-01T00:00:00Z"}"#)).await;
+    assert_eq!(s, Status::Ok, "Export from while sending");
+
+    let (s, test) = api(&client, &admin, "POST", "/api/audit/export/test", None).await;
+    assert_eq!((s, test["ok"].as_bool(), test["status"].as_u64()), (Status::Ok, Some(true), Some(200)));
+    assert!(r.wait(|r| !r.got("rustdesk.audit.test").is_empty()).await);
+    assert_eq!(api(&client, &admin, "GET", "/api/audit/export", None).await.1["last_test"]["ok"], true);
+
+    let (s, body) = api(&client, &admin, "POST", "/api/audit/export/stop", None).await;
+    assert_eq!((s, body["state"].as_str()), (Status::Ok, Some("stopped")));
+    let (_, log) = api(&client, &admin, "GET", "/api/audits/console?current=1&pageSize=20", None).await;
+    let iops: Vec<i64> = log["data"].as_array().unwrap().iter().filter_map(|row| row["iop"].as_i64()).collect();
+    for iop in [33, 34, 36, 37, 35] {
+        assert!(iops.contains(&iop), "console log has iop {iop}: {iops:?}");
+    }
+}
+
+#[rocket::async_test]
+async fn test_export_without_an_endpoint_is_not_configured() {
+    let client = client_on(&fresh_db().await, None).await;
+    let admin = login_admin(&client).await;
+    let (s, body) = api(&client, &admin, "GET", "/api/audit/export", None).await;
+    assert_eq!((s, body["state"].as_str(), body["endpoint"].is_null()), (Status::Ok, Some("not_configured"), true));
+    assert_eq!(api(&client, &admin, "POST", "/api/audit/export/start", Some(r#"{"from":"now"}"#)).await.0, Status::Conflict);
+    assert_eq!(api(&client, &admin, "POST", "/api/audit/export/test", None).await.0, Status::Conflict);
+}
+
+#[rocket::async_test]
+async fn test_export_api_refuses_non_admins() {
+    let client = client_on(&fresh_db().await, None).await;
+    login_admin(&client).await;
+    let state = client.rocket().state::<state::ApiState>().unwrap();
+    state.test_oidc_login(&"carol".to_string()).await;
+    state.set_admin("carol@example.org", true).await.unwrap();
+    state.set_admin("carol@example.org", false).await.unwrap();
+    let (_, token) = state.test_oidc_login(&"carol".to_string()).await.unwrap();
+    let carol = token.to_base64();
+    for (method, path, body) in [
+        ("GET", "/api/audit/export", None),
+        ("PUT", "/api/audit/export/settings", Some("{}")),
+        ("POST", "/api/audit/export/start", Some(r#"{"from":"now"}"#)),
+        ("POST", "/api/audit/export/stop", None),
+        ("POST", "/api/audit/export/test", None),
+    ] {
+        let s = api(&client, &carol, method, path, body).await.0;
+        assert!(s == Status::Unauthorized || s == Status::Forbidden, "{method} {path}: {s}");
+    }
 }

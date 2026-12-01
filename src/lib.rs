@@ -325,6 +325,11 @@ pub fn api_routes() -> (Vec<rocket::Route>, rocket_okapi::okapi::openapi3::OpenA
         admission_webhook_info,
         audit_retention_get,
         audit_retention_put,
+        audit_export_get,
+        audit_export_settings_put,
+        audit_export_start,
+        audit_export_stop,
+        audit_export_test,
         audits_file,
         audits_alarm,
         audits_clipboard,
@@ -1044,6 +1049,168 @@ async fn audit_retention_put(
         .await;
     log::info!("{} set audit retention: {:?}", user.username, new);
     audit_retention_response(state).await
+}
+
+async fn audit_export_response(
+    state: &ApiState,
+    export: &audit_export::AuditExport,
+) -> Result<Json<utils::audit_export::AuditExportResponse>, (Status, String)> {
+    let err = |m: &str| (Status::InternalServerError, m.to_string());
+    let store = state.audit_export_store();
+    let config = store.config().await.ok_or_else(|| err("cannot read the export settings"))?;
+    let position = store.positions().await.ok_or_else(|| err("cannot read the export position"))?.filter(|p| p.epoch == config.epoch);
+    let last_test = store.last_test().await.ok_or_else(|| err("cannot read the last test"))?;
+    let last_purge = state.audit_purge_last().await.ok_or_else(|| err("cannot read the last purge"))?;
+    let now = store.now().await.ok_or_else(|| err("cannot read the database time"))?;
+    let endpoint = export.endpoint().map(str::to_owned);
+    let failing = position.as_ref().is_some_and(|p| p.failing_since.is_some());
+    let state_name = match (&endpoint, config.running, failing) {
+        (None, _, _) => "not_configured",
+        (_, false, _) => "stopped",
+        (_, true, true) => "failing",
+        (_, true, false) => "sending",
+    };
+    let lag_secs = position.as_ref().and_then(|p| p.through).filter(|_| config.running).map(|t| (now - t).num_seconds().max(0));
+    Ok(Json(utils::audit_export::AuditExportResponse {
+        endpoint,
+        settings: config.settings,
+        state: state_name.to_string(),
+        position,
+        lag_secs,
+        last_test,
+        purge_held: last_purge.map(|p| p.held).unwrap_or_default(),
+    }))
+}
+
+/// # Audit export
+///
+/// Admin-only. Settings, state (`not_configured`, `stopped`, `sending`, `failing`), position, lag
+/// and the last test of the OTLP audit export (design-audit-export.md).
+#[openapi(tag = "audit")]
+#[get("/api/audit/export")]
+async fn audit_export_get(
+    state: &State<ApiState>,
+    export: &State<audit_export::AuditExport>,
+    _user: AuthenticatedAdmin,
+) -> Result<Json<utils::audit_export::AuditExportResponse>, (Status, String)> {
+    audit_export_response(state, export).await
+}
+
+/// # Save audit export settings
+///
+/// Admin-only. The kinds that go out and the clipboard content settings (cap 1 to 1024 KiB); never
+/// starts or stops sending. Logged to the console log (iop 33).
+#[openapi(tag = "audit")]
+#[put("/api/audit/export/settings", format = "application/json", data = "<request>")]
+async fn audit_export_settings_put(
+    state: &State<ApiState>,
+    export: &State<audit_export::AuditExport>,
+    user: AuthenticatedAdmin,
+    request: Json<utils::audit_export::AuditExportSettings>,
+) -> Result<Json<utils::audit_export::AuditExportResponse>, (Status, String)> {
+    request.validate().map_err(|e| (Status::BadRequest, e))?;
+    let store = state.audit_export_store();
+    let (old, new) = store.save_settings(&request).await.ok_or((Status::InternalServerError, "cannot save the export settings".to_string()))?;
+    state
+        .log_console(Some(&user.info.user_id), utils::console_log::TYP_AUDIT, utils::console_log::IOP_UPDATE_AUDIT_EXPORT, serde_json::json!({ "old": old, "new": new }))
+        .await;
+    export.refresh_flag(&store).await;
+    audit_export_response(state, export).await
+}
+
+/// # Start the audit export
+///
+/// Admin-only. `from`: `continue` (no gap), `now`, or an RFC 3339 time (history or a re-send, same
+/// guids). While sending, a time moves the position ("Export from…"). 409 without an endpoint or
+/// with nothing to continue. Logged to the console log (iop 34, or 36 while sending).
+#[openapi(tag = "audit")]
+#[post("/api/audit/export/start", format = "application/json", data = "<request>")]
+async fn audit_export_start(
+    state: &State<ApiState>,
+    export: &State<audit_export::AuditExport>,
+    user: AuthenticatedAdmin,
+    request: Json<utils::audit_export::AuditExportStart>,
+) -> Result<Json<utils::audit_export::AuditExportResponse>, (Status, String)> {
+    if export.endpoint().is_none() {
+        return Err((Status::Conflict, "no export endpoint is configured".to_string()));
+    }
+    let from = utils::audit_export::StartFrom::parse(&request.from).map_err(|e| (Status::BadRequest, e))?;
+    let store = state.audit_export_store();
+    let change = store.start(&from).await.map_err(|e| match e {
+        state::StartError::Conflict(m) => (Status::Conflict, m),
+        state::StartError::Db(m) => (Status::InternalServerError, m),
+    })?;
+    let iop = if change.old.running { utils::console_log::IOP_MOVE_AUDIT_EXPORT } else { utils::console_log::IOP_START_AUDIT_EXPORT };
+    state
+        .log_console(
+            Some(&user.info.user_id),
+            utils::console_log::TYP_AUDIT,
+            iop,
+            serde_json::json!({
+                "from": request.from,
+                "old": { "running": change.old.running, "position": change.old_position.map(|p| p.kinds) },
+                "new": { "running": change.new.running, "position": change.new_position.kinds },
+            }),
+        )
+        .await;
+    export.refresh_flag(&store).await;
+    log::info!("{} started the audit export from {}", user.username, request.from);
+    audit_export_response(state, export).await
+}
+
+/// # Stop the audit export
+///
+/// Admin-only. The exporter writes its position and stops; logged to the console log (iop 35).
+// no body, so no format: Rocket 0.5 404s a POST with a format guard and no Content-Type
+#[openapi(tag = "audit")]
+#[post("/api/audit/export/stop")]
+async fn audit_export_stop(
+    state: &State<ApiState>,
+    export: &State<audit_export::AuditExport>,
+    user: AuthenticatedAdmin,
+) -> Result<Json<utils::audit_export::AuditExportResponse>, (Status, String)> {
+    let store = state.audit_export_store();
+    let (old, new) = store.stop().await.ok_or((Status::InternalServerError, "cannot save the export settings".to_string()))?;
+    state
+        .log_console(
+            Some(&user.info.user_id),
+            utils::console_log::TYP_AUDIT,
+            utils::console_log::IOP_STOP_AUDIT_EXPORT,
+            serde_json::json!({ "old": { "running": old.running }, "new": { "running": new.running } }),
+        )
+        .await;
+    export.refresh_flag(&store).await;
+    log::info!("{} stopped the audit export", user.username);
+    audit_export_response(state, export).await
+}
+
+/// # Send an audit export test record
+///
+/// Admin-only. Sends one `rustdesk.audit.test` record, also while stopped; answers the HTTP status
+/// and time, or the error. 409 without an endpoint. Logged to the console log (iop 37).
+#[openapi(tag = "audit")]
+#[post("/api/audit/export/test")]
+async fn audit_export_test(
+    state: &State<ApiState>,
+    export: &State<audit_export::AuditExport>,
+    user: AuthenticatedAdmin,
+) -> Result<Json<utils::audit_export::ExportTestResult>, (Status, String)> {
+    let Some(sender) = export.sender() else {
+        return Err((Status::Conflict, "no export endpoint is configured".to_string()));
+    };
+    let result = audit_export::send_test(sender).await;
+    if state.audit_export_store().put_last_test(&result).await.is_none() {
+        log::error!("audit export: the last test was not saved");
+    }
+    state
+        .log_console(
+            Some(&user.info.user_id),
+            utils::console_log::TYP_AUDIT,
+            utils::console_log::IOP_TEST_AUDIT_EXPORT,
+            serde_json::json!({ "ok": result.ok, "status": result.status, "millis": result.millis, "error": result.error }),
+        )
+        .await;
+    Ok(Json(result))
 }
 
 /// Audit clipboard text that arrived on a device
