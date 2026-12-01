@@ -13,15 +13,15 @@
                 <div class="mt-3 flex flex-wrap gap-4 text-sm">
                     <span class="font-medium">Send</span>
                     <label v-for="k in KINDS" :key="k.key">
-                        <input type="checkbox" v-model="settings.kinds![k.key]" :data-testid="`export-kind-${k.key}`" /> {{ k.label }}
+                        <input type="checkbox" v-model="settings.kinds![k.key]" :disabled="!info.endpoint" :data-testid="`export-kind-${k.key}`" /> {{ k.label }}
                     </label>
                 </div>
                 <div class="mt-2 flex flex-wrap items-center gap-4 text-sm">
-                    <label><input type="checkbox" v-model="settings.content" data-testid="export-content" /> Clipboard content</label>
+                    <label><input type="checkbox" v-model="settings.content" :disabled="!info.endpoint" data-testid="export-content" /> Clipboard content</label>
                     <label>Content cap
-                        <input v-model.number="settings.content_cap_kib" type="number" min="1" max="1024" data-testid="export-cap"
+                        <input v-model.number="settings.content_cap_kib" type="number" min="1" max="1024" :disabled="!info.endpoint" data-testid="export-cap"
                             class="w-24 rounded-md border-gray-300" /> KiB</label>
-                    <button @click="save" :disabled="busy" data-testid="export-save"
+                    <button @click="save" :disabled="busy || !info.endpoint" data-testid="export-save"
                         class="rounded-md bg-slate-600 px-4 py-2 text-white disabled:opacity-50">Save settings</button>
                 </div>
                 <p class="mt-3 text-sm" data-testid="export-state">State: {{ stateText }}</p>
@@ -110,7 +110,7 @@ function show(r: AuditExportResponse): void {
 }
 
 function load(): void {
-    getAuditExport().then((r) => { info.value = r; if (!busy.value && !dialog.value) settings.value = JSON.parse(JSON.stringify(r.settings)); loadError.value = ''; })
+    getAuditExport().then((r) => { const first = !info.value; info.value = r; if (first) settings.value = JSON.parse(JSON.stringify(r.settings)); loadError.value = ''; })
         .catch((error) => { loadError.value = errorText(error); });
 }
 
