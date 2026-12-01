@@ -25,6 +25,7 @@ const CONSOLE_ACTIONS: Record<number, string> = {
     17: 'Rename address book', 20: 'Add address book permission', 21: 'Delete address book permission',
     23: 'Promote admin', 24: 'Demote admin', 25: 'Update policy', 26: 'Re-push policy', 27: 'Reset device key', 28: 'Device key changed',
     29: 'Admit device', 30: 'Reject device', 31: 'Set device pending', 32: 'Update audit retention',
+    33: 'Update audit export', 34: 'Start audit export', 35: 'Stop audit export', 36: 'Move audit export position', 37: 'Send audit export test',
 };
 
 export function consoleAreaLabel(typ: number): string {

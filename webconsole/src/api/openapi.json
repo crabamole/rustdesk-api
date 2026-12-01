@@ -837,6 +837,211 @@
         ]
       }
     },
+    "/api/audit/export": {
+      "get": {
+        "tags": [
+          "audit"
+        ],
+        "summary": "Audit export",
+        "description": "Admin-only. Settings, state (`not_configured`, `stopped`, `sending`, `failing`), position, lag and the last test of the OTLP audit export (design-audit-export.md).",
+        "operationId": "audit_export_get",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditExportResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "authorization_admin": []
+          }
+        ]
+      }
+    },
+    "/api/audit/export/settings": {
+      "put": {
+        "tags": [
+          "audit"
+        ],
+        "summary": "Save audit export settings",
+        "description": "Admin-only. The kinds that go out and the clipboard content settings (cap 1 to 1024 KiB); never starts or stops sending. Logged to the console log (iop 33).",
+        "operationId": "audit_export_settings_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuditExportSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditExportResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "authorization_admin": []
+          }
+        ]
+      }
+    },
+    "/api/audit/export/start": {
+      "post": {
+        "tags": [
+          "audit"
+        ],
+        "summary": "Start the audit export",
+        "description": "Admin-only. `from`: `continue` (no gap), `now`, or an RFC 3339 time (history or a re-send, same guids). While sending, a time moves the position (\"Export from…\"). 409 without an endpoint or with nothing to continue. Logged to the console log (iop 34, or 36 while sending).",
+        "operationId": "audit_export_start",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuditExportStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditExportResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "authorization_admin": []
+          }
+        ]
+      }
+    },
+    "/api/audit/export/stop": {
+      "post": {
+        "tags": [
+          "audit"
+        ],
+        "summary": "Stop the audit export",
+        "description": "Admin-only. The exporter writes its position and stops; logged to the console log (iop 35).",
+        "operationId": "audit_export_stop",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditExportResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "authorization_admin": []
+          }
+        ]
+      }
+    },
+    "/api/audit/export/test": {
+      "post": {
+        "tags": [
+          "audit"
+        ],
+        "summary": "Send an audit export test record",
+        "description": "Admin-only. Sends one `rustdesk.audit.test` record, also while stopped; answers the HTTP status and time, or the error. 409 without an endpoint. Logged to the console log (iop 37).",
+        "operationId": "audit_export_test",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportTestResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "authorization_admin": []
+          }
+        ]
+      }
+    },
     "/api/audits/file": {
       "get": {
         "tags": [
@@ -3857,6 +4062,14 @@
               "format": "uint64",
               "minimum": 0.0
             }
+          },
+          "held": {
+            "description": "Kinds whose purge the audit export held back: the export position time (Unix seconds).",
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64"
+            }
           }
         }
       },
@@ -3899,6 +4112,219 @@
             "format": "uint32",
             "minimum": 0.0,
             "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "AuditExportResponse": {
+        "description": "`GET /api/audit/export`.",
+        "type": "object",
+        "required": [
+          "purge_held",
+          "settings",
+          "state"
+        ],
+        "properties": {
+          "endpoint": {
+            "description": "The chart's endpoint; `None`: not configured, the export is off.",
+            "type": "string",
+            "nullable": true
+          },
+          "settings": {
+            "$ref": "#/components/schemas/AuditExportSettings"
+          },
+          "state": {
+            "description": "`not_configured`, `stopped`, `sending` or `failing`.",
+            "type": "string"
+          },
+          "position": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ExportPositions"
+              }
+            ],
+            "nullable": true
+          },
+          "lag_secs": {
+            "description": "Seconds between the database time and `position.through`, while sending.",
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "last_test": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ExportTestResult"
+              }
+            ],
+            "nullable": true
+          },
+          "purge_held": {
+            "description": "Kinds the last purge kept because of the export position: the position time (Unix seconds).",
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        }
+      },
+      "AuditExportSettings": {
+        "description": "What \"Save settings\" stores: the kinds and the clipboard content settings. Body of `PUT /api/audit/export/settings`.",
+        "type": "object",
+        "properties": {
+          "kinds": {
+            "default": {
+              "alarm": true,
+              "clipboard": true,
+              "conn": true,
+              "console": true,
+              "file": true,
+              "login": true
+            },
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ExportKinds"
+              }
+            ]
+          },
+          "content": {
+            "description": "Clipboard text goes out too (best effort, never stored).",
+            "default": false,
+            "type": "boolean"
+          },
+          "content_cap_kib": {
+            "description": "Content cap in KiB, 1 to 1024.",
+            "default": 64,
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0.0
+          }
+        },
+        "additionalProperties": false
+      },
+      "ExportKinds": {
+        "description": "Which kinds go out; a kind missing in stored JSON is on.",
+        "type": "object",
+        "properties": {
+          "conn": {
+            "default": true,
+            "type": "boolean"
+          },
+          "file": {
+            "default": true,
+            "type": "boolean"
+          },
+          "login": {
+            "default": true,
+            "type": "boolean"
+          },
+          "alarm": {
+            "default": true,
+            "type": "boolean"
+          },
+          "clipboard": {
+            "default": true,
+            "type": "boolean"
+          },
+          "console": {
+            "default": true,
+            "type": "boolean"
+          }
+        }
+      },
+      "ExportPositions": {
+        "description": "The `audit_export_position` setting: one position per kind key, and the exporter's state.",
+        "type": "object",
+        "properties": {
+          "epoch": {
+            "default": 0,
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0.0
+          },
+          "through": {
+            "description": "Every kind is sent up to this time (the commit limit of the last pass that caught up).",
+            "default": null,
+            "type": "string",
+            "nullable": true
+          },
+          "kinds": {
+            "default": {},
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ExportPosition"
+            }
+          },
+          "failing_since": {
+            "default": null,
+            "type": "string",
+            "nullable": true
+          },
+          "last_error": {
+            "default": null,
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "ExportPosition": {
+        "description": "The last row sent of one table: its `created_at` and its guid as hex.",
+        "type": "object",
+        "required": [
+          "guid",
+          "t"
+        ],
+        "properties": {
+          "t": {
+            "type": "string"
+          },
+          "guid": {
+            "type": "string"
+          }
+        }
+      },
+      "ExportTestResult": {
+        "description": "The last \"Send test record\": the `audit_export_last_test` setting.",
+        "type": "object",
+        "required": [
+          "at",
+          "millis",
+          "ok"
+        ],
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "integer",
+            "format": "uint16",
+            "minimum": 0.0,
+            "nullable": true
+          },
+          "millis": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0.0
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "AuditExportStart": {
+        "description": "Body of `POST /api/audit/export/start`: `continue`, `now` or an RFC 3339 time.",
+        "type": "object",
+        "required": [
+          "from"
+        ],
+        "properties": {
+          "from": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -4271,6 +4697,15 @@
               }
             ],
             "nullable": true
+          },
+          "audit_content": {
+            "description": "Clipboard text devices add to their clipboard audit calls (docs/design-audit-export.md); absent: off.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AuditContent"
+              }
+            ],
+            "nullable": true
           }
         }
       },
@@ -4285,6 +4720,24 @@
             "additionalProperties": {
               "type": "string"
             }
+          }
+        }
+      },
+      "AuditContent": {
+        "description": "Heartbeat `audit_content`: devices add clipboard text up to `max` bytes to their audit calls.",
+        "type": "object",
+        "required": [
+          "max",
+          "on"
+        ],
+        "properties": {
+          "on": {
+            "type": "boolean"
+          },
+          "max": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0.0
           }
         }
       },

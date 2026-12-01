@@ -127,6 +127,7 @@ This website use:
         <PolicyCard />
       </div>
       <div v-if="isCurrentPage('Audit log')" class="mx-auto max-w-7xl py-6 sm:px-6 lg:px-8">
+        <ExportCard />
         <RetentionCard />
         <AuditCard />
       </div>
@@ -156,6 +157,7 @@ import GroupsCard from '@/components/GroupsCard.vue';
 import PolicyCard from '@/components/PolicyCard.vue';
 import AuditCard from '@/components/AuditCard.vue';
 import RetentionCard from '@/components/RetentionCard.vue';
+import ExportCard from '@/components/ExportCard.vue';
 import AccessibleAddressBooks from '@/components/AccessibleAddressBooks.vue';
 const userStore = useUserStore();
 const router = useRouter();

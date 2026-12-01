@@ -9,7 +9,7 @@ This website use:
 
 import { Configuration, SoftwareApi, UserApi, UserListResponse } from "@/api";
 import { GroupApi, Group, PeerApi, Peer, Admission, AdmissionWebhookInfo } from '@/api';
-import { AuditApi, AuditRetentionResponse, AuditRetentionUpdate } from '@/api';
+import { AuditApi, AuditExportResponse, AuditExportSettings, AuditRetentionResponse, AuditRetentionUpdate, ExportTestResult } from '@/api';
 import { useUserStore } from "@/stores/sctgDeskStore";
 
 /**
@@ -109,4 +109,26 @@ export function getAuditRetention(): Promise<AuditRetentionResponse> {
 
 export function setAuditRetention(update: AuditRetentionUpdate): Promise<AuditRetentionResponse> {
     return new AuditApi(useUserStore().api_configuration).auditRetentionPut(update).then((r) => r.data);
+}
+
+/** Audit export settings, state and position (design-audit-export.md). */
+export function getAuditExport(): Promise<AuditExportResponse> {
+    return new AuditApi(useUserStore().api_configuration).auditExportGet().then((r) => r.data);
+}
+
+export function saveAuditExportSettings(settings: AuditExportSettings): Promise<AuditExportResponse> {
+    return new AuditApi(useUserStore().api_configuration).auditExportSettingsPut(settings).then((r) => r.data);
+}
+
+/** `from`: `continue`, `now` or an RFC 3339 time. */
+export function startAuditExport(from: string): Promise<AuditExportResponse> {
+    return new AuditApi(useUserStore().api_configuration).auditExportStart({ from }).then((r) => r.data);
+}
+
+export function stopAuditExport(): Promise<AuditExportResponse> {
+    return new AuditApi(useUserStore().api_configuration).auditExportStop().then((r) => r.data);
+}
+
+export function testAuditExport(): Promise<ExportTestResult> {
+    return new AuditApi(useUserStore().api_configuration).auditExportTest().then((r) => r.data);
 }
