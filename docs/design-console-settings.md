@@ -72,8 +72,17 @@ does not change.
 
 ## Clipboard formats
 
-- The clipboard carries plain text only, in both directions. Users expect the same behavior both
-  ways; device to viewer is already text only.
+- The clipboard carries plain text only, in both directions.
+- Why:
+  - Users expect a copy and paste to behave the same way in both directions. Device to viewer is
+    already text only.
+  - The controls on clipboard data are the direction switch, the size limit and the audit. They do
+    not depend on the format, so RTF and HTML add no control; they only add more bytes.
+  - With text only, a cut at the size limit always gives valid text. A cut RTF or HTML document
+    can lose its end markup.
+  - Every clipboard audit record has the same format, which makes SIEM rules simpler.
+  - If users later ask for formatting, a device policy key can add it, with plain text as the
+    default. Choosing text only now does not prevent that.
 - Viewer to device: native and web viewers offer only the text format; RTF and HTML are no longer
   offered. A device ignores an RTF or HTML offer or reply from an older viewer.
 - So every clipboard audit record has `format` `text`, and a cut never breaks markup.
