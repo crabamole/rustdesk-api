@@ -46,8 +46,9 @@ audit row never changes.
 - The console list, the end-of-session note, the active-connection lookup, the disconnect
   request and the stale close behave as today.
 - Migration: each existing `audit_conn` row becomes an `open` event (with its guid and
-  `created_at`), an `authorized` event if it has a type, a `note` event if it has a note, and a
-  `close` event at `end_time` if it has one. Then `audit_conn` is dropped.
+  `created_at`), an `authorized` event if it has a type or a controller id (`local`), a `note`
+  event if it has a note, a `disconnect_request` event if it has `disconnect_at`, and a `close`
+  event at `end_time` if it has one. Then `audit_conn` is dropped.
 - The retention purge deletes a connection's events together, by the time of its `open` event.
 
 ### Transport
@@ -112,7 +113,8 @@ the contract that SIEM mappings are written against.
 - The api-server stores the metadata row as today and never the text. It puts the content record
   in a memory queue of at most 16 MiB in the replica that received the call, and that replica
   sends it at once. When the queue is full, or after 3 failed tries, the record is dropped and
-  the api-server logs one line with the guid (never the text).
+  the api-server logs one line with the guid (never the text). A call with `content_dropped`
+  also gives that log line.
 - Content is never sent later: it was never stored. Content written while the export is stopped,
   or before content was turned on, never goes out.
 
@@ -189,7 +191,7 @@ State      Sending — position 2026-12-01 10:05, 3 s behind   [ Stop export ] [
 | key | value |
 |---|---|
 | `audit_export` | kinds, content on/off, content cap, state |
-| `audit_export_position` | one position per table: `{"conn":{"t":"…","guid":"…"},…}` |
+| `audit_export_position` | one position per table: `{"conn":{"t":"…","guid":"…"},…}`, plus the run state every replica shows: `epoch`, `through`, `failing_since`, `last_error` |
 | `audit_export_last_test` | time and result of the last test |
 
 **Device:** the heartbeat reply gets a field `audit_content`, for example
@@ -207,7 +209,8 @@ Administrators only:
 
 - `GET /api/audit/export`: settings, state, position, lag, last error, last test.
 - `PUT /api/audit/export/settings`: kinds, content, cap.
-- `POST /api/audit/export/start`: `{"from":"continue"|"now"|"<RFC 3339 time>"}`.
+- `POST /api/audit/export/start`: `{"from":"continue"|"now"|"<RFC 3339 time>"}`. While
+  sending, a time moves the position ("Export from…").
 - `POST /api/audit/export/stop`.
 - `POST /api/audit/export/test`.
 
@@ -247,12 +250,13 @@ client release on devices. Metadata export works with any client.
 - Connection events: the console list, notes, the active lookup, disconnect and stale close give
   the same results as before; the migration turns existing rows into events; no `UPDATE` on any
   audit table remains.
-- Commit limit: a row inserted in a transaction that is still open is not sent, and is sent after
-  its commit although a later row was sent first.
+- Commit limit: a row inserted in a transaction that is still open is not sent, and no later
+  row is sent before it; after its commit both go, in order, and none is skipped.
 - Purge: rows at or after the export position stay while the export is started.
 - Integration (`make test`): a fake OTLP receiver checks start, stop, continue, "Export from";
   re-send after a forced restart; a 401 shown in the state; content only while on, and never in
   the database.
 - E2E: an OpenTelemetry Collector with a file exporter in the test deployment. A connection and a
-  clipboard paste with content on appear in its output with the right attributes; the text is
+  clipboard record with content on (sent by a simulated device; the native paste is in the
+  native matrix) appear in its output with the right attributes; the text is
   not in PostgreSQL.
