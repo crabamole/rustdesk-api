@@ -235,7 +235,8 @@ impl Database {
             .and_then(|s| s.parse().ok())
             .unwrap_or((num_cpus::get() * 4) as u32);
         // The export's commit limit counts only this server's sessions (docs/design-audit-export.md).
-        let options = url.parse::<sqlx::postgres::PgConnectOptions>()?.application_name(export::APPLICATION_NAME);
+        let options = url.parse::<sqlx::postgres::PgConnectOptions>()?.application_name(export::APPLICATION_NAME)
+            .options([("tcp_keepalives_idle", "30"), ("tcp_keepalives_interval", "10"), ("tcp_keepalives_count", "3")]);
         let pool = PgPoolOptions::new()
             .max_connections(max_connections)
             .acquire_timeout(Duration::from_secs(5))

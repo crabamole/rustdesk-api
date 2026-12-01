@@ -248,4 +248,11 @@ mod tests {
         assert_eq!(db.get_setting("audit_export_position").await, Some(Some(r#"{"epoch":2}"#.to_string())));
         assert_eq!(db.put_export_positions(r#"{"epoch":3}"#, 3).await, Some(true));
     }
+
+    #[tokio::test]
+    async fn connections_ask_the_server_for_keepalives() {
+        let db = db().await;
+        let idle: String = sqlx::query_scalar("SELECT current_setting('tcp_keepalives_idle')").fetch_one(&db.pool).await.unwrap();
+        assert_eq!(idle, "30");
+    }
 }

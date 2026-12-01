@@ -232,6 +232,8 @@ Administrators only:
   stops before sending. The metadata record still arrives.
 - Delivery of metadata is at least once: duplicates after a crash or after "Export from".
 - An api-server transaction that stays open holds the export back; the State row shows the lag.
+- A replica that dies without closing its connection holds the export for about one minute
+  (server-side keepalive), then another replica takes over.
 - While the export is Failing, the retention purge is held, so the audit tables grow.
 - The OCSF bodies follow 1.3; clipboard and role changes use our own map.
 - No SIEM maps these records into its own security model by itself; the customer writes a small
