@@ -165,8 +165,12 @@ Administrators only:
 ## Errors
 
 - Endpoint unreachable, TLS error, or a non-2xx reply: retry with backoff; State shows Failing.
-- HTTP 400 for one batch (a record the receiver refuses): log it, skip that batch once and move
-  on, so one bad record does not block the export. The skip is in the server log with the guids.
+- Any non-2xx reply, also HTTP 400, is retried: metadata delivery is at least once, so the
+  exporter never skips a batch on its own. A batch the receiver keeps refusing holds the export
+  in Failing; the server log names the guids of that batch. An administrator fixes the receiver,
+  or moves the position past the batch with "Export from" (a deliberate skip, in the console
+  audit log).
+- Content records are the exception: best effort, dropped after 3 failed tries (above).
 - The api-server restarts: the exporter starts again from the stored position if the state is
   Sending.
 
