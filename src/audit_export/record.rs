@@ -11,7 +11,7 @@ use state::ExportRow;
 use utils::{console_log as c, retention::AuditKind};
 
 /// Semantic-conventions version of the attribute names (`client.address`, `user.name`, `service.*`).
-pub const SCHEMA_URL: &str = "https://opentelemetry.io/schemas/1.26.0";
+pub const SCHEMA_URL: &str = "https://opentelemetry.io/schemas/1.27.0";
 pub const OCSF_VERSION: &str = "1.3.0";
 pub const TEST_EVENT: &str = "rustdesk.audit.test";
 pub const CONTENT_EVENT: &str = "rustdesk.audit.clipboard.content";
@@ -190,7 +190,7 @@ fn body(kind: AuditKind, row: &ExportRow) -> Value {
             b["status"] = json!(if ok { "Success" } else { "Failure" });
             b["status_detail"] = s("detail");
             b["user"] = json!({"name": s("user")});
-            b["src_endpoint"] = json!({"ip": s("ip"), "hostname": s("hostname"), "uid": s("device_id"), "os": {"name": s("os")}});
+            b["src_endpoint"] = json!({"ip": s("ip"), "hostname": s("hostname"), "uid": s("device_id"), "os": {"name": s("os"), "type_id": 0}});
             b["unmapped"] = json!({"outcome": s("outcome"), "client": s("client")});
             b
         }
@@ -343,6 +343,13 @@ mod tests {
         assert_eq!((body_field(&note, "activity_id"), body_field(&note, "activity_name")), (Some(V::IntValue(99)), Some(V::StringValue("note".into()))));
         let failed = log_record(AuditKind::Login, &row(json!({"outcome":"idp_denied","user":"bob"})));
         assert_eq!(body_field(&failed, "status_id"), Some(V::IntValue(2)));
+        let ok = log_record(AuditKind::Login, &row(json!({"outcome":"ok","os":"linux"})));
+        let os = match body_field(&ok, "src_endpoint") {
+            Some(V::KvlistValue(l)) => l.values.into_iter().find(|kv| kv.key == "os").and_then(|kv| kv.value?.value),
+            _ => None,
+        };
+        let Some(V::KvlistValue(os)) = os else { panic!("os object missing") };
+        assert!(os.values.iter().any(|kv| kv.key == "type_id" && kv.value.as_ref().and_then(|v| v.value.clone()) == Some(V::IntValue(0))));
         let promote = log_record(AuditKind::Console, &row(json!({"area":1,"iop":23,"operator":null,"info":{}})));
         assert_eq!(attr(&promote, "rustdesk.ocsf.class_uid"), None, "role changes have no OCSF 1.3 class");
         assert_eq!(body_field(&promote, "type"), Some(V::StringValue("role_change".into())));
