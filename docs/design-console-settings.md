@@ -18,19 +18,24 @@ change removes the options that add work for an administrator but give no real c
 - The six "Send" checkboxes are removed. The export always sends every kind of audit record. A
   SIEM or an OpenTelemetry Collector can filter records it does not want.
 - The content cap is removed. Clipboard content in the audit is the text that was transferred;
-  the device policy `clipboard-text-max-size` limits it (see Device policy). When content is on,
-  the api-server gives devices 2 MiB in the heartbeat field `audit_content`, the api-server's
-  request limit. Above it the device sends the record without content and sets
-  `content_dropped`, as now. The device code for this does not change.
-- New setting **Payload limit**: the largest OTLP request the receiver accepts, in KiB. It
-  applies to every record kind. Default 1024 (the current fixed batch size); range 16 to 5120.
-  - The exporter fills each request up to the limit.
-  - A content record larger than the limit gets its text cut, at a character boundary, so the
-    record fits; `content_truncated` is then true.
-  - Any other record larger than the limit is sent alone in its own request. If the receiver
-    refuses it, the normal retry applies and the console shows the failure.
+  the device policy `clipboard-text-max-size` limits the transfer (see Device policy).
+- Payload limits:
+  1. **SIEM payload limit**, a console setting: the largest OTLP request the api-server sends.
+     Default 1024 KiB; range 16 to 5120 KiB. It applies to every record kind.
+  2. **api-server**: a fixed 2 MiB limit on each JSON request it receives.
+  3. **Device**: a fixed 2 MiB limit on each request it sends to the api-server.
+  4. A device's clipboard audit call is also bound by the SIEM payload limit.
+- The heartbeat field `audit_content` gives devices the SIEM payload limit while content is on.
+  The device cuts the text, at a character boundary, so that the JSON-encoded audit call fits the
+  smaller of the SIEM payload limit and 2 MiB, and sets `content_truncated`. The device no longer
+  drops content (`content_dropped` goes away).
+- The exporter fills each OTLP request up to the SIEM payload limit. If the limit got smaller after
+  a device's last heartbeat, the api-server cuts a content record's text so that it fits. Any other
+  record larger than the limit is sent alone; if the receiver refuses it, the normal retry applies
+  and the console shows the failure.
+- The size is measured before gzip.
 - The Export section keeps: the endpoint (from the chart), Send test record, Clipboard content
-  on/off, Payload limit, and Start/Stop.
+  on/off, SIEM payload limit, and Start/Stop.
 - `PUT /api/audit/export/settings` takes `content` (true or false) and `payload_kib`.
 - The exporter reads every kind. The rule for a kind that is turned off is removed.
 
