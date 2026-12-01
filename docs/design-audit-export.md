@@ -230,7 +230,7 @@ Administrators only:
 
 - Content is best effort: it is lost when the queue is full, the endpoint is down, or the pod
   stops before sending. The metadata record still arrives.
-- Delivery of metadata is at least once: duplicates after a crash or after "Export from".
+- Delivery of metadata is at least once: duplicates after a crash, after "Export from", after a clean shutdown during a slow send (beyond the 5 s shutdown wait, so no checkpoint is written), or after a replica that lost its lock writes an older position; in each case the next exporter re-sends from the stored position, with no loss.
 - An api-server transaction that stays open holds the export back; the State row shows the lag.
 - A replica that dies without closing its connection holds the export for about one minute
   (server-side keepalive), then another replica takes over.

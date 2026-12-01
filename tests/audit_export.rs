@@ -6,9 +6,11 @@ use opentelemetry_proto::tonic::{
     logs::v1::LogRecord,
 };
 use prost::Message;
+#[allow(unused_imports)]
 use rocket::http::{ContentType, Header, Status};
 use rocket::local::asynchronous::Client;
 use rustdesk_api::build_rocket_with_db;
+#[allow(unused_imports)]
 use serde_json::{json, Value};
 use std::future::Future;
 use std::io::Read;
@@ -127,6 +129,7 @@ async fn client_on(db_url: &str, endpoint: Option<&str>) -> Client {
     Client::tracked(build_rocket_with_db(figment, db_url).await).await.unwrap()
 }
 
+#[allow(dead_code)]
 async fn login_admin(client: &Client) -> String {
     let state = client.rocket().state::<state::ApiState>().unwrap();
     state.test_oidc_login(&"admin".to_string()).await;
@@ -135,6 +138,7 @@ async fn login_admin(client: &Client) -> String {
     token.to_base64()
 }
 
+#[allow(dead_code)]
 fn auth(token: &str) -> Header<'static> {
     Header::new("Authorization", format!("Bearer {token}"))
 }

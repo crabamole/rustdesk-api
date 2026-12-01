@@ -1941,7 +1941,6 @@ fn trusted_proxies() -> Option<&'static [ipnetwork::IpNetwork]> {
     .as_deref()
 }
 
-/// Comma-separated CIDRs; an entry that does not parse is an error naming it.
 /// Copies `AUDIT_EXPORT_ENDPOINT`, `AUDIT_EXPORT_HEADERS_DIR` and `AUDIT_EXPORT_TLS_DIR` (set by the
 /// chart) into the figment keys the server reads, so tests can set them per server.
 pub fn merge_audit_export_env(mut figment: Figment) -> Figment {
@@ -1957,6 +1956,7 @@ pub fn merge_audit_export_env(mut figment: Figment) -> Figment {
     figment
 }
 
+/// Comma-separated CIDRs; an entry that does not parse is an error naming it.
 pub fn parse_trusted_proxies(value: &str) -> Result<Vec<ipnetwork::IpNetwork>, String> {
     value
         .split(',')
