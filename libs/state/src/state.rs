@@ -1025,6 +1025,11 @@ impl ApiState {
         AuditPurger { db: self.db.clone() }
     }
 
+    /// The audit export's stored settings and position (docs/design-audit-export.md).
+    pub fn audit_export_store(&self) -> crate::audit_export::AuditExportStore {
+        crate::audit_export::AuditExportStore { db: self.db.clone() }
+    }
+
     pub async fn list_audit_consoles(&self, q: &utils::AuditQuery) -> Option<(i64, Vec<utils::AuditConsoleLog>)> {
         self.db.list_audit_consoles(q).await
     }
@@ -1057,14 +1062,22 @@ impl AuditPurger {
             None => utils::retention::AuditRetention::defaults(),
         };
         let limits: Vec<_> = utils::retention::AuditKind::ALL.iter().map(|&k| (k, r.days(k))).collect();
-        let Some(counts) = self.db.purge_audit(&limits, dry_run).await.map_err(|e| format!("audit purge: {e}"))? else {
+        let holds = crate::audit_export::export_holds(&self.db).await.ok_or("audit purge: cannot read the audit export position")?;
+        let Some(counts) = self.db.purge_audit(&limits, &holds, dry_run).await.map_err(|e| format!("audit purge: {e}"))? else {
             return Ok(None);
         };
         if !dry_run {
             let run = utils::retention::AuditPurgeRun {
                 at: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0),
                 deleted: counts.iter().map(|(k, n)| (k.key().to_string(), *n)).collect(),
-                held: Default::default(),
+                held: {
+                    let now = sqlx::types::chrono::Utc::now();
+                    holds
+                        .iter()
+                        .filter(|(k, t)| r.days(*k) > 0 && t.timestamp() < now.timestamp() - i64::from(r.days(*k)) * 86_400)
+                        .map(|(k, t)| (k.key().to_string(), t.timestamp()))
+                        .collect()
+                },
             };
             if let Ok(v) = serde_json::to_string(&run) {
                 self.db.put_setting("audit_retention_last", &v).await;
@@ -2616,6 +2629,43 @@ mod tests {
         assert!(run.contains(&(utils::retention::AuditKind::Conn, 1)), "one connection");
         let left: Vec<Vec<u8>> = sqlx::query_scalar("SELECT guid FROM audit_conn_event ORDER BY guid").fetch_all(pool).await.unwrap();
         assert_eq!(left, vec![b"new".to_vec(), b"new-c".to_vec()], "the old connection's recent close goes with it");
+    }
+
+    #[tokio::test]
+    async fn purge_keeps_rows_at_or_after_the_export_position() {
+        use utils::{audit_export::{AuditExportConfig, ExportPositions}, retention::{AuditKind, AuditRetention}};
+        let state = test_state().await;
+        let pool = state.db.pool_for_test();
+        for (g, age) in [("c100", "100 days"), ("c50", "50 days")] {
+            sqlx::query(&format!("INSERT INTO audit_clipboard (guid, remote, type, format, size, info, created_at) \
+                 VALUES ('{g}'::bytea, 'd'::bytea, 0, 'text', 1, '{{}}', now() - interval '{age}')")).execute(pool).await.unwrap();
+        }
+        // Connection a: every event before the position; b: closed after it.
+        for (g, close_age) in [("a", "80 days"), ("b", "60 days")] {
+            sqlx::query(&format!("INSERT INTO audit_conn_event (guid, conn_guid, action, remote, created_at) \
+                 VALUES ('{g}'::bytea, '{g}'::bytea, 'open', 'd'::bytea, now() - interval '100 days')")).execute(pool).await.unwrap();
+            sqlx::query(&format!("INSERT INTO audit_conn_event (guid, conn_guid, action, created_at) \
+                 VALUES ('{g}-c'::bytea, '{g}'::bytea, 'close', now() - interval '{close_age}')")).execute(pool).await.unwrap();
+        }
+        let pos: sqlx::types::chrono::DateTime<sqlx::types::chrono::Utc> =
+            sqlx::query_scalar("SELECT now() - interval '70 days'").fetch_one(pool).await.unwrap();
+        let store = state.audit_export_store();
+        store.put_config(&AuditExportConfig { running: true, epoch: 1, ..Default::default() }).await.unwrap();
+        assert_eq!(store.put_positions(&ExportPositions::starting(1, pos)).await, Some(true));
+        state.set_audit_retention(&AuditRetention { clipboard: 30, conn: 30, ..Default::default() }).await.unwrap();
+
+        let run = state.purge_audit_logs(false).await.unwrap().unwrap();
+        assert!(run.contains(&(AuditKind::Clipboard, 1)) && run.contains(&(AuditKind::Conn, 1)), "{run:?}");
+        let clip: Vec<Vec<u8>> = sqlx::query_scalar("SELECT guid FROM audit_clipboard").fetch_all(pool).await.unwrap();
+        assert_eq!(clip, vec![b"c50".to_vec()]);
+        let conn: Vec<Vec<u8>> = sqlx::query_scalar("SELECT guid FROM audit_conn_event ORDER BY guid").fetch_all(pool).await.unwrap();
+        assert_eq!(conn, vec![b"b".to_vec(), b"b-c".to_vec()]);
+        let held = state.audit_purge_last().await.unwrap().unwrap().held;
+        assert_eq!((held.get("clipboard"), held.get("conn"), held.get("file")), (Some(&pos.timestamp()), Some(&pos.timestamp()), None));
+
+        store.put_config(&AuditExportConfig { running: false, epoch: 1, ..Default::default() }).await.unwrap();
+        let run = state.purge_audit_logs(false).await.unwrap().unwrap();
+        assert!(run.contains(&(AuditKind::Clipboard, 1)), "a stopped export holds nothing");
     }
 
     #[tokio::test]

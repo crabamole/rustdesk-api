@@ -153,7 +153,12 @@ impl Database {
 
     /// Deletes (or with `dry_run` counts) rows older than each limit above 0, in batches.
     /// `Ok(None)`: another replica holds the purge lock.
-    pub async fn purge_audit(&self, limits: &[(utils::retention::AuditKind, u32)], dry_run: bool)
+    pub async fn purge_audit(
+        &self,
+        limits: &[(utils::retention::AuditKind, u32)],
+        holds: &[(utils::retention::AuditKind, sqlx::types::chrono::DateTime<sqlx::types::chrono::Utc>)],
+        dry_run: bool,
+    )
         -> Result<Option<Vec<(utils::retention::AuditKind, u64)>>, sqlx::Error> {
         let mut conn = self.pool.acquire().await?;
         let locked: bool = sqlx::query_scalar("SELECT pg_try_advisory_lock($1)").bind(AUDIT_PURGE_LOCK).fetch_one(&mut *conn).await?;
@@ -164,20 +169,23 @@ impl Database {
             let mut out = Vec::new();
             for &(kind, days) in limits.iter().filter(|(_, d)| *d > 0) {
                 let days = i32::try_from(days).map_err(|_| sqlx::Error::Protocol(format!("{} limit {days} is too large", kind.key())))?;
+                let hold = holds.iter().find(|(k, _)| *k == kind).map(|(_, t)| *t);
                 if kind == utils::retention::AuditKind::Conn {
-                    out.push((kind, purge_audit_conns(&mut conn, days, dry_run).await?));
+                    out.push((kind, purge_audit_conns(&mut conn, days, hold, dry_run).await?));
                     continue;
                 }
                 let t = kind.table();
                 let n = if dry_run {
-                    sqlx::query_scalar::<_, i64>(&format!("SELECT COUNT(*) FROM {t} WHERE created_at < now() - make_interval(days => $1)"))
-                        .bind(days).fetch_one(&mut *conn).await? as u64
+                    sqlx::query_scalar::<_, i64>(&format!("SELECT COUNT(*) FROM {t} WHERE created_at < now() - make_interval(days => $1) \
+                         AND ($2::timestamptz IS NULL OR created_at < $2)"))
+                        .bind(days).bind(hold).fetch_one(&mut *conn).await? as u64
                 } else {
                     let mut total = 0u64;
                     loop {
                         let n = sqlx::query(&format!(
-                            "DELETE FROM {t} WHERE ctid IN (SELECT ctid FROM {t} WHERE created_at < now() - make_interval(days => $1) LIMIT $2)"))
-                            .bind(days).bind(AUDIT_PURGE_BATCH).execute(&mut *conn).await?.rows_affected();
+                            "DELETE FROM {t} WHERE ctid IN (SELECT ctid FROM {t} WHERE created_at < now() - make_interval(days => $1) \
+                             AND ($3::timestamptz IS NULL OR created_at < $3) LIMIT $2)"))
+                            .bind(days).bind(AUDIT_PURGE_BATCH).bind(hold).execute(&mut *conn).await?.rows_affected();
                         total += n;
                         if n < AUDIT_PURGE_BATCH as u64 { break; }
                     }
@@ -197,21 +205,29 @@ impl Database {
 }
 
 /// Connections whose `open` event is older than `days` (or with `dry_run` only counted); each goes
-/// with all its events, whatever their time.
-async fn purge_audit_conns(conn: &mut PgConnection, days: i32, dry_run: bool) -> Result<u64, sqlx::Error> {
-    const OLD: &str = "o.action = 'open' AND o.created_at < now() - make_interval(days => $1)";
+/// with all its events. With a `hold`, a connection with an event at or after it stays.
+async fn purge_audit_conns(
+    conn: &mut PgConnection,
+    days: i32,
+    hold: Option<sqlx::types::chrono::DateTime<sqlx::types::chrono::Utc>>,
+    dry_run: bool,
+) -> Result<u64, sqlx::Error> {
+    let old = |h: &str| format!(
+        "o.action = 'open' AND o.created_at < now() - make_interval(days => $1) AND ({h}::timestamptz IS NULL OR NOT EXISTS \
+         (SELECT 1 FROM audit_conn_event x WHERE x.conn_guid = o.guid AND x.created_at >= {h}))"
+    );
     if dry_run {
-        let n: i64 = sqlx::query_scalar(&format!("SELECT COUNT(*) FROM audit_conn_event o WHERE {OLD}"))
-            .bind(days).fetch_one(&mut *conn).await?;
+        let n: i64 = sqlx::query_scalar(&format!("SELECT COUNT(*) FROM audit_conn_event o WHERE {}", old("$2")))
+            .bind(days).bind(hold).fetch_one(&mut *conn).await?;
         return Ok(n as u64);
     }
     let mut total = 0u64;
     loop {
         let n: i64 = sqlx::query_scalar(&format!(
-            "WITH c AS (SELECT o.guid FROM audit_conn_event o WHERE {OLD} LIMIT $2), \
+            "WITH c AS (SELECT o.guid FROM audit_conn_event o WHERE {} LIMIT $2), \
              d AS (DELETE FROM audit_conn_event e USING c WHERE e.conn_guid = c.guid) \
-             SELECT COUNT(*) FROM c"))
-            .bind(days).bind(AUDIT_PURGE_BATCH).fetch_one(&mut *conn).await?;
+             SELECT COUNT(*) FROM c", old("$3")))
+            .bind(days).bind(AUDIT_PURGE_BATCH).bind(hold).fetch_one(&mut *conn).await?;
         total += n as u64;
         if n < AUDIT_PURGE_BATCH {
             break;

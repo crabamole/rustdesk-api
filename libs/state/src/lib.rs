@@ -20,6 +20,7 @@ pub mod retry;
 pub mod device_owner;
 pub mod device_call;
 pub mod admission;
+pub mod audit_export;
 
 #[cfg(any(test, feature = "test-util"))]
 pub mod testing;
@@ -27,6 +28,7 @@ pub mod testing;
 pub use utils::{UserId, SessionId};
 
 pub use state::{ApiState, AuditPurger, AuditNoteError, OIDC_LOGIN_TTL_SECS, OIDC_RESULT_TTL_SECS};
+pub use audit_export::{AuditExportStore, StartChange, StartError};
 pub use database::export::{ExportLock, ExportRow, APPLICATION_NAME};
 pub use bearer::{AuthenticatedUser, AuthenticatedAdmin};
 
