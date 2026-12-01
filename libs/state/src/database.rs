@@ -3281,6 +3281,52 @@ mod tests {
             .unwrap()
     }
 
+    /// A new database with only the migrations before `version`, for migration tests.
+    async fn pool_migrated_before(version: i64) -> (String, PgPool) {
+        let url = crate::testing::fresh_database_url().await;
+        let pool = PgPoolOptions::new().max_connections(2).connect(&url).await.unwrap();
+        let mut migrator = sqlx::migrate!("./migrations");
+        migrator.migrations = migrator.migrations.iter().filter(|m| m.version < version).cloned().collect::<Vec<_>>().into();
+        migrator.run(&pool).await.unwrap();
+        (url, pool)
+    }
+
+    #[tokio::test]
+    async fn conn_rows_become_events() {
+        let (url, pool) = pool_migrated_before(23).await;
+        sqlx::query(
+            "INSERT INTO audit_conn (guid, type, remote, local, created_at, end_time, note, info, \"user\", disconnect_at) VALUES \
+             ('g-open'::bytea, NULL, 'dev'::bytea, NULL, '2026-01-01 10:00:00+00', NULL, NULL, \
+              '{\"uuid\":\"u\",\"conn_id\":1,\"session_id\":0,\"nonce\":\"n1\",\"ip\":\"203.0.113.1\"}', 'usr'::bytea, NULL), \
+             ('g-done'::bytea, 0, 'dev'::bytea, 'viewer'::bytea, '2026-01-01 11:00:00+00', '2026-01-01 11:30:00.000', 'hi', \
+              '{\"uuid\":\"u\",\"conn_id\":2,\"session_id\":9,\"nonce\":\"n2\",\"ip\":\"203.0.113.2\",\"peer_name\":\"bob\",\"primary_auth\":2}', NULL, \
+              '2026-01-01 11:20:00+00')",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        pool.close().await;
+        let db = Database::new(&url).await.unwrap();
+
+        let actions: Vec<(String, i64)> = sqlx::query_as("SELECT action, COUNT(*) FROM audit_conn_event GROUP BY action ORDER BY action")
+            .fetch_all(&db.pool).await.unwrap();
+        assert_eq!(actions, vec![
+            ("authorized".to_string(), 1), ("close".to_string(), 1), ("disconnect_request".to_string(), 1),
+            ("note".to_string(), 1), ("open".to_string(), 2),
+        ]);
+        type StateRow = (Vec<u8>, Option<i16>, Option<Vec<u8>>, Option<String>, Option<i64>, Option<String>, Option<String>, Option<String>, bool, Option<Vec<u8>>);
+        let rows: Vec<StateRow> = sqlx::query_as(
+            "SELECT guid, type, local, note, extract(epoch FROM end_time)::bigint, info->>'peer_name', info->>'nonce', info->>'ip', \
+               disconnect_at IS NOT NULL, \"user\" FROM audit_conn_state ORDER BY created_at",
+        )
+        .fetch_all(&db.pool)
+        .await
+        .unwrap();
+        assert_eq!(rows[0], (b"g-open".to_vec(), None, None, None, None, None, Some("n1".into()), Some("203.0.113.1".into()), false, Some(b"usr".to_vec())));
+        assert_eq!(rows[1], (b"g-done".to_vec(), Some(0), Some(b"viewer".to_vec()), Some("hi".into()), Some(1767267000),
+            Some("bob".into()), Some("n2".into()), Some("203.0.113.2".into()), true, None));
+    }
+
     /// A database with an OIDC user `admin` promoted to admin, as most tests expect.
     async fn test_db() -> Database {
         let db = bare_db().await;
@@ -3364,7 +3410,7 @@ mod tests {
                 .fetch_all(&first.pool)
                 .await
                 .unwrap();
-        assert_eq!(applied, (1..=22).map(|v| (v, true)).collect::<Vec<_>>());
+        assert_eq!(applied, (1..=23).map(|v| (v, true)).collect::<Vec<_>>());
         first.pool.close().await;
 
         // Second start on the same database must not fail or duplicate rows.
