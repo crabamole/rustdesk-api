@@ -162,6 +162,10 @@ impl Database {
             let mut out = Vec::new();
             for &(kind, days) in limits.iter().filter(|(_, d)| *d > 0) {
                 let days = i32::try_from(days).map_err(|_| sqlx::Error::Protocol(format!("{} limit {days} is too large", kind.key())))?;
+                if kind == utils::retention::AuditKind::Conn {
+                    out.push((kind, purge_audit_conns(&mut conn, days, dry_run).await?));
+                    continue;
+                }
                 let t = kind.table();
                 let n = if dry_run {
                     sqlx::query_scalar::<_, i64>(&format!("SELECT COUNT(*) FROM {t} WHERE created_at < now() - make_interval(days => $1)"))
@@ -188,6 +192,30 @@ impl Database {
         }
         result.map(Some)
     }
+}
+
+/// Connections whose `open` event is older than `days` (or with `dry_run` only counted); each goes
+/// with all its events, whatever their time.
+async fn purge_audit_conns(conn: &mut PgConnection, days: i32, dry_run: bool) -> Result<u64, sqlx::Error> {
+    const OLD: &str = "o.action = 'open' AND o.created_at < now() - make_interval(days => $1)";
+    if dry_run {
+        let n: i64 = sqlx::query_scalar(&format!("SELECT COUNT(*) FROM audit_conn_event o WHERE {OLD}"))
+            .bind(days).fetch_one(&mut *conn).await?;
+        return Ok(n as u64);
+    }
+    let mut total = 0u64;
+    loop {
+        let n: i64 = sqlx::query_scalar(&format!(
+            "WITH c AS (SELECT o.guid FROM audit_conn_event o WHERE {OLD} LIMIT $2), \
+             d AS (DELETE FROM audit_conn_event e USING c WHERE e.conn_guid = c.guid) \
+             SELECT COUNT(*) FROM c"))
+            .bind(days).bind(AUDIT_PURGE_BATCH).fetch_one(&mut *conn).await?;
+        total += n as u64;
+        if n < AUDIT_PURGE_BATCH {
+            break;
+        }
+    }
+    Ok(total)
 }
 
 impl Database {
@@ -3331,6 +3359,16 @@ mod tests {
         assert_eq!(rows[0], (b"g-open".to_vec(), None, None, None, None, None, Some("n1".into()), Some("203.0.113.1".into()), false, Some(b"usr".to_vec())));
         assert_eq!(rows[1], (b"g-done".to_vec(), Some(0), Some(b"viewer".to_vec()), Some("hi".into()), Some(1767267000),
             Some("bob".into()), Some("n2".into()), Some("203.0.113.2".into()), true, None));
+        let gone: bool = sqlx::query_scalar("SELECT to_regclass('audit_conn') IS NULL").fetch_one(&db.pool).await.unwrap();
+        assert!(gone, "audit_conn is dropped");
+    }
+
+    #[test]
+    fn no_audit_table_is_updated() {
+        let needle = ["UPDATE ", "AUDIT_"].concat();
+        for (name, src) in [("database.rs", include_str!("database.rs")), ("state.rs", include_str!("state.rs"))] {
+            assert!(!src.to_ascii_uppercase().contains(&needle), "{name} updates an audit table");
+        }
     }
 
     /// A database with an OIDC user `admin` promoted to admin, as most tests expect.
@@ -3349,7 +3387,7 @@ mod tests {
         let types: Vec<(String, String)> = sqlx::query_as(
             "SELECT table_name::text, data_type::text FROM information_schema.columns \
              WHERE column_name = 'created_at' AND table_name IN \
-             ('audit_conn','audit_file','audit_alarm','audit_console','audit_clipboard','audit_login') ORDER BY 1")
+             ('audit_conn_event','audit_file','audit_alarm','audit_console','audit_clipboard','audit_login') ORDER BY 1")
             .fetch_all(&db.pool).await.unwrap();
         assert_eq!(types.len(), 6);
         for (table, ty) in types {

@@ -57,3 +57,5 @@ SELECT uuid_send(gen_random_uuid()), guid, 'disconnect_request', disconnect_at F
 INSERT INTO audit_conn_event (guid, conn_guid, action, created_at, info)
 SELECT uuid_send(gen_random_uuid()), guid, 'close', end_time::timestamptz, '{"reason":"migrated"}'
 FROM audit_conn WHERE end_time IS NOT NULL;
+
+DROP TABLE audit_conn;

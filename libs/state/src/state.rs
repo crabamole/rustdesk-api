@@ -2598,6 +2598,26 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn purge_deletes_a_connection_with_all_its_events() {
+        let state = test_state().await;
+        let pool = state.db.pool_for_test();
+        for (g, age) in [("old", "100 days"), ("new", "1 day")] {
+            sqlx::query(&format!("INSERT INTO audit_conn_event (guid, conn_guid, action, remote, created_at) \
+                 VALUES ('{g}'::bytea, '{g}'::bytea, 'open', 'd'::bytea, now() - interval '{age}')"))
+                .execute(pool).await.unwrap();
+            sqlx::query(&format!("INSERT INTO audit_conn_event (guid, conn_guid, action) VALUES ('{g}-c'::bytea, '{g}'::bytea, 'close')"))
+                .execute(pool).await.unwrap();
+        }
+        state.set_audit_retention(&utils::retention::AuditRetention { conn: 30, ..Default::default() }).await.unwrap();
+        let dry = state.purge_audit_logs(true).await.unwrap().unwrap();
+        assert!(dry.contains(&(utils::retention::AuditKind::Conn, 1)));
+        let run = state.purge_audit_logs(false).await.unwrap().unwrap();
+        assert!(run.contains(&(utils::retention::AuditKind::Conn, 1)), "one connection");
+        let left: Vec<Vec<u8>> = sqlx::query_scalar("SELECT guid FROM audit_conn_event ORDER BY guid").fetch_all(pool).await.unwrap();
+        assert_eq!(left, vec![b"new".to_vec(), b"new-c".to_vec()], "the old connection's recent close goes with it");
+    }
+
+    #[tokio::test]
     async fn purge_refuses_an_invalid_stored_policy_and_deletes_nothing() {
         let state = test_state().await;
         let pool = state.db.pool_for_test();

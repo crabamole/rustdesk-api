@@ -522,12 +522,16 @@ value must be 7 to 3650. The defaults apply until an admin changes them.
 
 | Kind | Table | Default (days) |
 |---|---|---|
-| `conn` | `audit_conn` | 365 |
+| `conn` | `audit_conn_event` | 365 |
 | `file` | `audit_file` | 365 |
 | `login` | `audit_login` | 365 |
 | `alarm` | `audit_alarm` | 365 |
 | `clipboard` | `audit_clipboard` | 365 |
 | `console` | `audit_console` | 730 |
+
+Connection records are append-only events (`open`, `authorized`, `note`, `disconnect_request`,
+`close`, docs/design-audit-export.md). The purge deletes a connection with all its events, by the
+time of its `open` event; the count is connections.
 
 **Upgrade.** Migration 0021 rewrites the five audit tables once and locks them while it runs. Back
 up first. While it runs, the new api-server answers `/livez` but not `/readyz`, so it gets no

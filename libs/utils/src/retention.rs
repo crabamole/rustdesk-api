@@ -21,7 +21,7 @@ impl AuditKind {
 
     pub fn table(self) -> &'static str {
         match self {
-            Self::Conn => "audit_conn", Self::File => "audit_file", Self::Login => "audit_login",
+            Self::Conn => "audit_conn_event", Self::File => "audit_file", Self::Login => "audit_login",
             Self::Alarm => "audit_alarm", Self::Clipboard => "audit_clipboard", Self::Console => "audit_console",
         }
     }
