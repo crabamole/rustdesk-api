@@ -412,6 +412,10 @@ pub async fn build_rocket_with_db(figment: Figment, db_path: &str) -> Rocket<Bui
     let figment = figment.merge(("shutdown.ctrlc", false)).merge(("shutdown.signals", Vec::<String>::new()));
     let drain = Arc::new(Drain::new());
     let webhook = admission_webhook::AdmissionWebhook::from_env();
+    let export = audit_export::sender::ExportTarget::from_figment(&figment)
+        .map(|t| audit_export::sender::OtlpSender::new(&t))
+        .transpose()
+        .map(audit_export::AuditExport::new);
     let rocket = rocket::custom(figment)
         .attach(CORS)
         .attach(AccessLog)
@@ -438,6 +442,25 @@ pub async fn build_rocket_with_db(figment: Figment, db_path: &str) -> Rocket<Bui
         Some(url) => rocket.manage(PublicUrl(url)),
         None => rocket.attach(rocket::fairing::AdHoc::try_on_ignite("PUBLIC_URL", |r| async {
             log::error!("PUBLIC_URL is required: the origin clients reach this server at, e.g. https://rustdesk.example.com");
+            Err(r)
+        })),
+    };
+    let rocket = match export {
+        Ok(export) => rocket
+            .manage(export)
+            .attach(rocket::fairing::AdHoc::on_liftoff("audit export", |rocket| Box::pin(async move {
+                if let (Some(export), Some(state)) = (rocket.state::<audit_export::AuditExport>(), rocket.state::<ApiState>()) {
+                    export.refresh_flag(&state.audit_export_store()).await;
+                    export.spawn(state.audit_export_store());
+                }
+            })))
+            .attach(rocket::fairing::AdHoc::on_shutdown("audit export", |rocket| Box::pin(async move {
+                if let Some(export) = rocket.state::<audit_export::AuditExport>() {
+                    export.shutdown().await;
+                }
+            }))),
+        Err(e) => rocket.attach(rocket::fairing::AdHoc::try_on_ignite("AUDIT_EXPORT", move |r| async move {
+            log::error!("{e}");
             Err(r)
         })),
     };
@@ -1919,6 +1942,21 @@ fn trusted_proxies() -> Option<&'static [ipnetwork::IpNetwork]> {
 }
 
 /// Comma-separated CIDRs; an entry that does not parse is an error naming it.
+/// Copies `AUDIT_EXPORT_ENDPOINT`, `AUDIT_EXPORT_HEADERS_DIR` and `AUDIT_EXPORT_TLS_DIR` (set by the
+/// chart) into the figment keys the server reads, so tests can set them per server.
+pub fn merge_audit_export_env(mut figment: Figment) -> Figment {
+    for (key, var) in [
+        ("audit_export_endpoint", "AUDIT_EXPORT_ENDPOINT"),
+        ("audit_export_headers_dir", "AUDIT_EXPORT_HEADERS_DIR"),
+        ("audit_export_tls_dir", "AUDIT_EXPORT_TLS_DIR"),
+    ] {
+        if let Some(v) = env::var(var).ok().filter(|v| !v.trim().is_empty()) {
+            figment = figment.merge((key, v));
+        }
+    }
+    figment
+}
+
 pub fn parse_trusted_proxies(value: &str) -> Result<Vec<ipnetwork::IpNetwork>, String> {
     value
         .split(',')
@@ -3352,6 +3390,15 @@ mod tests {
         assert!(err.contains("bogus"), "{err}");
         assert!(parse_trusted_proxies("10.244.0.0/16;10.0.0.0/8").is_err());
         assert!(parse_trusted_proxies("10.244.0.0/33").unwrap_err().contains("10.244.0.0/33"));
+    }
+
+    #[test]
+    fn audit_export_env_goes_into_the_figment() {
+        std::env::set_var("AUDIT_EXPORT_ENDPOINT", "https://otel.example.com:4318");
+        let f = merge_audit_export_env(Figment::new());
+        std::env::remove_var("AUDIT_EXPORT_ENDPOINT");
+        assert_eq!(f.extract_inner::<String>("audit_export_endpoint").unwrap(), "https://otel.example.com:4318");
+        assert!(f.extract_inner::<String>("audit_export_tls_dir").is_err());
     }
 
     #[test]

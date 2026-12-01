@@ -1,3 +1,105 @@
-//! Audit log export to an OTLP receiver (docs/design-audit-export.md).
+//! Audit log export to an OTLP receiver (docs/design-audit-export.md): the exporter task, the
+//! sender and the content flag devices read from the heartbeat.
+pub mod exporter;
 pub mod record;
 pub mod sender;
+
+use state::AuditExportStore;
+use std::{
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc, Mutex,
+    },
+    time::{Duration, Instant},
+};
+use utils::audit_export::{AuditContent, AuditExportConfig, ExportTestResult};
+
+/// Bytes of clipboard text devices add to their audit calls; 0 while content is off.
+#[derive(Default)]
+pub struct ContentFlag(AtomicU64);
+
+impl ContentFlag {
+    pub fn get(&self) -> Option<AuditContent> {
+        let max = self.0.load(Ordering::Relaxed);
+        (max > 0).then_some(AuditContent { on: true, max })
+    }
+
+    fn set(&self, max: Option<u64>) {
+        self.0.store(max.unwrap_or(0), Ordering::Relaxed);
+    }
+}
+
+/// Content is on only with an endpoint, while the export is started, and when the console turned it on.
+pub fn content_max(configured: bool, c: &AuditExportConfig) -> Option<u64> {
+    (configured && c.running && c.settings.content).then(|| u64::from(c.settings.content_cap_kib) * 1024)
+}
+
+/// Rocket state of the export.
+pub struct AuditExport {
+    sender: Option<Arc<sender::OtlpSender>>,
+    pub flag: Arc<ContentFlag>,
+    stop: tokio::sync::watch::Sender<bool>,
+    task: Mutex<Option<tokio::task::JoinHandle<()>>>,
+}
+
+impl AuditExport {
+    pub fn new(sender: Option<sender::OtlpSender>) -> Self {
+        Self {
+            sender: sender.map(Arc::new),
+            flag: Arc::default(),
+            stop: tokio::sync::watch::channel(false).0,
+            task: Mutex::new(None),
+        }
+    }
+
+    /// The chart's endpoint; `None`: not configured.
+    pub fn endpoint(&self) -> Option<&str> {
+        self.sender.as_deref().map(sender::OtlpSender::endpoint)
+    }
+
+    pub fn sender(&self) -> Option<&sender::OtlpSender> {
+        self.sender.as_deref()
+    }
+
+    /// Reads the content setting now (after a console change on this replica).
+    pub async fn refresh_flag(&self, store: &AuditExportStore) {
+        if let Some(c) = store.config().await {
+            self.flag.set(content_max(self.sender.is_some(), &c));
+        }
+    }
+
+    /// Starts the exporter at liftoff; without an endpoint there is nothing to send.
+    pub fn spawn(&self, store: AuditExportStore) {
+        let Some(sender) = self.sender.clone() else { return };
+        let handle = tokio::spawn(exporter::run(store, sender, exporter::Timings::default(), self.stop.subscribe()));
+        *self.task.lock().unwrap() = Some(handle);
+    }
+
+    /// Clean shutdown: the exporter writes its position and ends; waits at most 5 s.
+    pub async fn shutdown(&self) {
+        self.stop.send_replace(true);
+        let handle = self.task.lock().unwrap().take();
+        if let Some(handle) = handle {
+            let _ = tokio::time::timeout(Duration::from_secs(5), handle).await;
+        }
+    }
+
+    /// Ends the exporter at once without writing its position, as a crash would (tests).
+    pub fn abort_exporter(&self) {
+        if let Some(handle) = self.task.lock().unwrap().take() {
+            handle.abort();
+        }
+    }
+}
+
+/// "Send test record": one `rustdesk.audit.test` record, also while stopped.
+pub async fn send_test(sender: &sender::OtlpSender) -> ExportTestResult {
+    let started = Instant::now();
+    let result = sender.send(&record::request(vec![record::test_record()])).await;
+    let millis = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+    let at = chrono::Utc::now();
+    match result {
+        Ok(status) => ExportTestResult { at, ok: true, status: Some(status), millis, error: None },
+        Err(e) => ExportTestResult { at, ok: false, status: e.status, millis, error: Some(e.message) },
+    }
+}

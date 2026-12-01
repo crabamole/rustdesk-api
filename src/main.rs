@@ -89,6 +89,7 @@ async fn main() -> Result<(), rocket::Error> {
         .merge(("ident", format!("rustdesk-api/{}", env!("CARGO_PKG_VERSION"))))
         .merge(("limits", Limits::new().limit("json", 2.mebibytes())));
     let figment = figment.merge(("public_url", public_url));
+    let figment = rustdesk_api::merge_audit_export_env(figment);
 
     #[cfg(all(unix, feature = "coverage"))]
     {
