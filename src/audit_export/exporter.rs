@@ -1,9 +1,9 @@
 //! The exporter (docs/design-audit-export.md, Delivery of metadata): the replica holding the lock
 //! sends each table in (created_at, guid) order after its position and keeps the position.
 use super::{record, sender::OtlpSender};
-use chrono::Utc;
 use opentelemetry_proto::tonic::logs::v1::LogRecord;
 use prost::Message as _;
+use sqlx::types::chrono::Utc;
 use state::{AuditExportStore, ExportLock, ExportRow};
 use std::{
     sync::Arc,
@@ -277,7 +277,7 @@ mod tests {
     fn row(i: u8, pad: usize) -> ExportRow {
         ExportRow {
             guid: vec![i; 16],
-            created_at: chrono::DateTime::from_timestamp(1_767_261_600 + i64::from(i), 0).unwrap(),
+            created_at: sqlx::types::chrono::DateTime::from_timestamp(1_767_261_600 + i64::from(i), 0).unwrap(),
             fields: serde_json::json!({"area": 5, "iop": 32, "info": {"pad": "x".repeat(pad)}}),
         }
     }

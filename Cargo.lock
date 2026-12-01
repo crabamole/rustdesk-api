@@ -2846,7 +2846,6 @@ name = "rustdesk-api"
 version = "3.9.0"
 dependencies = [
  "base64 0.22.1",
- "chrono",
  "clap",
  "ed25519-dalek",
  "env_logger",

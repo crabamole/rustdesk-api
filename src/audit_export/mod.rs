@@ -126,7 +126,7 @@ pub async fn send_test(sender: &sender::OtlpSender) -> ExportTestResult {
     let started = Instant::now();
     let result = sender.send(&record::request(vec![record::test_record()])).await;
     let millis = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
-    let at = chrono::Utc::now();
+    let at = sqlx::types::chrono::Utc::now();
     match result {
         Ok(status) => ExportTestResult { at, ok: true, status: Some(status), millis, error: None },
         Err(e) => ExportTestResult { at, ok: false, status: e.status, millis, error: Some(e.message) },

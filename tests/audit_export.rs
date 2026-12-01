@@ -10,6 +10,7 @@ use rocket::http::{ContentType, Header, Status};
 use rocket::local::asynchronous::Client;
 use rustdesk_api::build_rocket_with_db;
 use serde_json::{json, Value};
+use sqlx::types::chrono;
 use std::future::Future;
 use std::io::Read;
 use std::sync::{
@@ -169,7 +170,7 @@ async fn test_export_sends_from_the_start_and_continues_after_stop() {
 
     let one = r.got("rustdesk.audit.console").into_iter().find(|x| format!("{:?}", x.body).contains("m-one")).unwrap();
     let guid = attr(&one, "rustdesk.audit.guid");
-    store.start(&StartFrom::At(nanos_to_time(one.time_unix_nano) - chrono::TimeDelta::milliseconds(1))).await.unwrap();
+    store.start(&StartFrom::At(nanos_to_time(one.time_unix_nano - 1_000_000))).await.unwrap();
     assert!(r.wait(|r| r.console_with("m-one") == 2).await, "Export from re-sends");
     let again: Vec<_> = r.got("rustdesk.audit.console").into_iter().filter(|x| format!("{:?}", x.body).contains("m-one")).collect();
     assert_eq!(attr(&again[1], "rustdesk.audit.guid"), guid, "with the same guid");

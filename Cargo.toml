@@ -42,7 +42,6 @@ clap = { version = "4.5", features = ["derive"] }
 opentelemetry-proto = { version = "0.33", default-features = false, features = ["gen-tonic-messages", "logs"] }
 prost = "0.14"
 flate2 = "1"
-chrono = "0.4"
 
 [dev-dependencies]
 state = { path = "libs/state", features = ["test-util"] }

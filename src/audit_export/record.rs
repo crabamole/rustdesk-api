@@ -1,5 +1,4 @@
 //! Audit rows as OTLP log records. `docs/audit-export.md` is the contract every field here follows.
-use chrono::{DateTime, Utc};
 use opentelemetry_proto::tonic::{
     collector::logs::v1::ExportLogsServiceRequest,
     common::v1::{any_value, AnyValue, ArrayValue, InstrumentationScope, KeyValue, KeyValueList},
@@ -7,6 +6,7 @@ use opentelemetry_proto::tonic::{
     resource::v1::Resource,
 };
 use serde_json::{json, Value};
+use sqlx::types::chrono::{DateTime, Utc};
 use state::ExportRow;
 use utils::{console_log as c, retention::AuditKind};
 
