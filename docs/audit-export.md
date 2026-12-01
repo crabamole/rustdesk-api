@@ -8,7 +8,7 @@ field. Write SIEM mappings against it. Design and limits: [design-audit-export.m
 - OTLP/HTTP, protobuf, gzip: `POST <endpoint>/v1/logs` with an `ExportLogsServiceRequest`.
   `<endpoint>` and the HTTP headers (for example `Authorization`) come from the Helm chart
   (`auditExport.endpoint`, `auditExport.headersSecret`, `auditExport.caSecret`).
-- Each request is at most the SIEM payload limit (console Server settings → Export, 16–2048 KiB, default 1024), measured before gzip. A single record larger than the limit is sent alone.
+- Each request is at most the SIEM payload limit (console Audit settings → Audit export, 16–2048 KiB, default 1024), measured before gzip. A single record larger than the limit is sent alone.
 - Each request has a 30 s timeout. The sender does not follow redirects.
 - A 2xx reply accepts the batch. Any other reply, or no reply, is retried with backoff from 1 s
   to 5 min; the export position does not move.

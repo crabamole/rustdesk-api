@@ -9,8 +9,9 @@ change removes the options that add work for an administrator but give no real c
 
 - The menu item **Policy** becomes **Device policy**. The page keeps its content: it pushes
   settings to devices, with its own save and re-push rules.
-- New menu item **Server settings**, after Device policy. It holds the Export and the Retention
-  sections, in that order.
+- New menu item **Audit settings**, after Audit log. It holds the Audit export (SIEM) and the
+  Audit retention sections, in that order, under one line: "Settings for the audit logs: where
+  they are sent and how long they are kept."
 - **Audit log** shows only the log tables.
 
 ## Audit export
@@ -95,5 +96,5 @@ does not change.
 
 - API: export settings take only `content`; retention takes and returns `days`; a policy with
   `enable-file-copy-paste` or an empty value is refused with 400.
-- E2E: the Server settings page saves export and retention settings; the Audit log page has no
+- E2E: the Audit settings page saves export and retention settings; the Audit log page has no
   settings sections; the Device policy page has no "Device default" option.

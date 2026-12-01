@@ -166,7 +166,7 @@ content. An export started before the endpoint was removed holds nothing; the co
 Stop for it. The destination is in the chart so that a console administrator cannot redirect audit
 data, and because it goes with the Secret. The chart also sets `POD_NAME` (Downward API).
 
-**Console** (Server settings → Export; administrators only):
+**Console** (Audit settings → Audit export; administrators only):
 
 ```
 Endpoint   https://otel-collector.example:4318 (from the chart)   [ Send test record ]

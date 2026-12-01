@@ -1,7 +1,7 @@
 <template>
     <section class="bg-white dark:bg-dark mb-6" data-testid="retention">
         <div class="container mx-auto px-4">
-            <h2 class="mb-2 text-lg font-semibold">Retention</h2>
+            <h2 class="mb-2 text-lg font-semibold">Audit retention</h2>
             <p class="mb-3 text-sm text-gray-600">Days every audit log is kept. 0 keeps every row; otherwise 7 to 3650. Older rows are deleted once an hour.</p>
             <label class="text-sm">
                 <span class="block">Days</span>

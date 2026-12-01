@@ -1,7 +1,7 @@
 <template>
     <section class="bg-white dark:bg-dark mb-6" data-testid="export">
         <div class="container mx-auto px-4">
-            <h2 class="mb-2 text-lg font-semibold">Export</h2>
+            <h2 class="mb-2 text-lg font-semibold">Audit export (SIEM)</h2>
             <p v-if="loadError" class="mb-2 text-sm text-red-600" data-testid="export-error">Cannot load the export: {{ loadError }}</p>
             <template v-if="info">
                 <p class="text-sm" data-testid="export-endpoint">

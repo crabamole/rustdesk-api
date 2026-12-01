@@ -126,7 +126,10 @@ This website use:
       <div v-if="isCurrentPage('Device policy')" class="mx-auto max-w-7xl py-6 sm:px-6 lg:px-8">
         <PolicyCard />
       </div>
-      <div v-if="isCurrentPage('Server settings')" class="mx-auto max-w-7xl py-6 sm:px-6 lg:px-8">
+      <div v-if="isCurrentPage('Audit settings')" class="mx-auto max-w-7xl py-6 sm:px-6 lg:px-8">
+        <p class="container mx-auto mb-4 px-4 text-sm text-gray-600">
+          Settings for the audit logs: where they are sent and how long they are kept.
+        </p>
         <ExportCard />
         <RetentionCard />
       </div>
@@ -176,8 +179,8 @@ const navigation = ref([
   { name: 'Users', href: '#', current: false },
   { name: 'Groups', href: '#', current: false },
   { name: 'Device policy', href: '#', current: false },
-  { name: 'Server settings', href: '#', current: false },
   { name: 'Audit log', href: '#', current: false },
+  { name: 'Audit settings', href: '#', current: false },
   { name: 'Address books', href: '#', current: false },
 ])
 const userNavigation = [

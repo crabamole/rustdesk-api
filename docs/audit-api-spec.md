@@ -552,7 +552,7 @@ INSERT INTO settings(key,value) VALUES ('audit_retention','{"days":0}');
   (`at` in Unix seconds, `deleted` rows per kind).
 - `PUT /api/audit/retention` (admin) takes `{"days":N}`. A value out of range gives 400, and
   nothing is saved. Each change writes a console row (§9.4, `iop` 32).
-- The console "Server settings" page has a Retention section to read and set the limit.
+- The console "Audit settings" page has an Audit retention section to read and set the limit.
 - Each api-server replica purges once an hour. A Postgres advisory lock lets one replica purge at a
   time. Rows with `created_at` older than the limit are deleted.
 - CLI: `rustdesk-api audit purge [--dry-run]` purges now, or prints the rows each kind would lose.
