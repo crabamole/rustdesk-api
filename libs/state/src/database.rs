@@ -145,6 +145,15 @@ impl Database {
             .map_err(|e| log::error!("get_setting {key} error: {e:?}")).ok()
     }
 
+    /// Replaces only the `settings` member of a JSON setting in one statement, so a concurrent change of the
+    /// other members is not overwritten; `insert` is the whole value when the row does not exist.
+    pub async fn put_setting_member_settings(&self, key: &str, insert: &str, member: &str) -> Option<()> {
+        sqlx::query("INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE \
+                     SET value = jsonb_set(settings.value::jsonb, '{settings}', $3::jsonb)::text")
+            .bind(key).bind(insert).bind(member).execute(&self.pool).await
+            .map(|_| ()).map_err(|e| log::error!("put_setting_member_settings {key} error: {e:?}")).ok()
+    }
+
     pub async fn put_setting(&self, key: &str, value: &str) -> Option<()> {
         sqlx::query("INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value")
             .bind(key).bind(value).execute(&self.pool).await

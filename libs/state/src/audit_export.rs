@@ -65,11 +65,12 @@ impl AuditExportStore {
 
     /// Stores the kinds and content settings; never starts or stops sending.
     pub async fn save_settings(&self, s: &AuditExportSettings) -> Option<(AuditExportSettings, AuditExportSettings)> {
-        let mut c = self.config().await?;
-        let old = c.settings;
-        c.settings = *s;
-        self.put_config(&c).await?;
-        Some((old, c.settings))
+        let old = self.config().await?.settings;
+        let whole = AuditExportConfig { settings: *s, ..Default::default() };
+        self.db
+            .put_setting_member_settings(CONFIG, &serde_json::to_string(&whole).ok()?, &serde_json::to_string(s).ok()?)
+            .await?;
+        Some((old, *s))
     }
 
     /// Starts sending, or moves the position while sending ("Export from…").
@@ -174,5 +175,20 @@ mod tests {
         let (old, new) = s.save_settings(&next).await.unwrap();
         assert!(!old.content && new.content);
         assert!(s.config().await.unwrap().running);
+    }
+
+    #[tokio::test]
+    async fn saving_settings_keeps_a_stop_that_came_first() {
+        let s = store().await;
+        s.start(&StartFrom::Now).await.unwrap();
+        s.stop().await.unwrap();
+        let mut next = AuditExportSettings::default();
+        next.content = true;
+        s.save_settings(&next).await.unwrap();
+        let c = s.config().await.unwrap();
+        assert!(!c.running && c.epoch == 1 && c.settings.content);
+        let fresh = store().await;
+        fresh.save_settings(&next).await.unwrap();
+        assert!(fresh.config().await.unwrap().settings.content, "saved without an earlier row");
     }
 }
