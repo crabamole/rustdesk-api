@@ -1,6 +1,9 @@
 -- Connection records become append-only events (docs/design-audit-export.md): one row per event,
 -- each with only the fields of its event. The view audit_conn_state rebuilds a connection from
 -- its `open` event and the latest other events; nothing updates a written row.
+-- Writes from pods still on the old table wait until this commits, then fail, instead of being lost.
+LOCK TABLE audit_conn IN SHARE ROW EXCLUSIVE MODE;
+
 CREATE TABLE audit_conn_event (
     guid bytea PRIMARY KEY NOT NULL,
     conn_guid bytea NOT NULL,
