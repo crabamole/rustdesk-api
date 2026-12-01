@@ -22,6 +22,7 @@ pub mod get_host;
 pub mod console_log;
 pub mod policy;
 pub mod retention;
+pub mod audit_export;
 
 pub use tokens::Token;
 pub use bearer::{BearerAuthToken, CookieAuthToken, MixedAuthToken, IntoToken};

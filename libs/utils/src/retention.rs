@@ -25,6 +25,10 @@ impl AuditKind {
             Self::Alarm => "audit_alarm", Self::Clipboard => "audit_clipboard", Self::Console => "audit_console",
         }
     }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|k| k.key() == key)
+    }
 }
 
 pub const MIN_DAYS: u32 = 7;
@@ -65,6 +69,9 @@ pub struct AuditRetentionUpdate {
 pub struct AuditPurgeRun {
     pub at: i64,
     pub deleted: BTreeMap<String, u64>,
+    /// Kinds whose purge the audit export held back: the export position time (Unix seconds).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub held: BTreeMap<String, i64>,
 }
 
 impl AuditRetention {
@@ -102,6 +109,16 @@ impl AuditRetention {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn kinds_parse_from_their_keys() {
+        for k in AuditKind::ALL {
+            assert_eq!(AuditKind::from_key(k.key()), Some(k));
+        }
+        assert_eq!(AuditKind::from_key("nope"), None);
+        let run: AuditPurgeRun = serde_json::from_str(r#"{"at":1,"deleted":{}}"#).unwrap();
+        assert!(run.held.is_empty(), "runs stored before the export have no holds");
+    }
 
     #[test]
     fn missing_kinds_take_the_default() {

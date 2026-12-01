@@ -30,6 +30,11 @@ pub const IOP_ADMIT_DEVICE: i16 = 29;
 pub const IOP_REJECT_DEVICE: i16 = 30;
 pub const IOP_SET_DEVICE_PENDING: i16 = 31;
 pub const IOP_UPDATE_AUDIT_RETENTION: i16 = 32;
+pub const IOP_UPDATE_AUDIT_EXPORT: i16 = 33;
+pub const IOP_START_AUDIT_EXPORT: i16 = 34;
+pub const IOP_STOP_AUDIT_EXPORT: i16 = 35;
+pub const IOP_MOVE_AUDIT_EXPORT: i16 = 36;
+pub const IOP_TEST_AUDIT_EXPORT: i16 = 37;
 
 /// The console log `iop` of a change to admission state `a`.
 pub fn iop_for_admission(a: crate::Admission) -> i16 {

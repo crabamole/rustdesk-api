@@ -1064,6 +1064,7 @@ impl AuditPurger {
             let run = utils::retention::AuditPurgeRun {
                 at: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0),
                 deleted: counts.iter().map(|(k, n)| (k.key().to_string(), *n)).collect(),
+                held: Default::default(),
             };
             if let Ok(v) = serde_json::to_string(&run) {
                 self.db.put_setting("audit_retention_last", &v).await;
