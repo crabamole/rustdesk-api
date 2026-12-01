@@ -27,6 +27,7 @@ pub mod testing;
 pub use utils::{UserId, SessionId};
 
 pub use state::{ApiState, AuditPurger, AuditNoteError, OIDC_LOGIN_TTL_SECS, OIDC_RESULT_TTL_SECS};
+pub use database::export::{ExportLock, ExportRow, APPLICATION_NAME};
 pub use bearer::{AuthenticatedUser, AuthenticatedAdmin};
 
 pub mod types;

@@ -37,6 +37,8 @@ use utils::StrategySummary;
 use utils::UpdateUserRequest;
 use utils::UserListResponse;
 
+pub mod export;
+
 use base64::prelude::{Engine as _, BASE64_STANDARD};
 
 /// `%q%` for LIKE/ILIKE, with the user's own `%`, `_` and `\` matched literally.
@@ -232,10 +234,12 @@ impl Database {
             .ok()
             .and_then(|s| s.parse().ok())
             .unwrap_or((num_cpus::get() * 4) as u32);
+        // The export's commit limit counts only this server's sessions (docs/design-audit-export.md).
+        let options = url.parse::<sqlx::postgres::PgConnectOptions>()?.application_name(export::APPLICATION_NAME);
         let pool = PgPoolOptions::new()
             .max_connections(max_connections)
             .acquire_timeout(Duration::from_secs(5))
-            .connect(url)
+            .connect_with(options)
             .await?;
         sqlx::migrate!("./migrations").run(&pool).await?;
         Ok(Database { pool })
@@ -3454,7 +3458,7 @@ mod tests {
                 .fetch_all(&first.pool)
                 .await
                 .unwrap();
-        assert_eq!(applied, (1..=23).map(|v| (v, true)).collect::<Vec<_>>());
+        assert_eq!(applied, (1..=24).map(|v| (v, true)).collect::<Vec<_>>());
         first.pool.close().await;
 
         // Second start on the same database must not fail or duplicate rows.
