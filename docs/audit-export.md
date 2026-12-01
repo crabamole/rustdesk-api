@@ -8,6 +8,7 @@ field. Write SIEM mappings against it. Design and limits: [design-audit-export.m
 - OTLP/HTTP, protobuf, gzip: `POST <endpoint>/v1/logs` with an `ExportLogsServiceRequest`.
   `<endpoint>` and the HTTP headers (for example `Authorization`) come from the Helm chart
   (`auditExport.endpoint`, `auditExport.headersSecret`, `auditExport.caSecret`).
+- Each request is at most the SIEM payload limit (console Server settings → Export, 16–2048 KiB, default 1024), measured before gzip. A single record larger than the limit is sent alone.
 - Each request has a 30 s timeout. The sender does not follow redirects.
 - A 2xx reply accepts the batch. Any other reply, or no reply, is retried with backoff from 1 s
   to 5 min; the export position does not move.
@@ -149,15 +150,15 @@ Role changes (`iop` 23 promote, 24 demote) have no OCSF 1.3 class: body
 
 Attributes: `rustdesk.device.id`, `rustdesk.peer.id`, `user.name`, `client.address`,
 `rustdesk.clipboard.direction` (1 viewer → device, 2 device → viewer), `rustdesk.clipboard.size`.
-Body (own map): `{type, format, size, orig_size, truncated}`; `format` is `text`, `rtf` or `html`;
+Body (own map): `{type, format, size, orig_size, truncated}`; `format` is `text` (`rtf` or `html` appear only from older devices);
 `type` equals `rustdesk.clipboard.direction`. `orig_size` and `truncated` describe the device policy cut (`clipboard-text-max-size`), for both types; older devices send them for `type` 2 only. An absent `truncated` means false.
 
 ### `rustdesk.audit.clipboard.content`
 
 Sent only while "Clipboard content" is on. Same `rustdesk.audit.guid` and attributes as the
 `rustdesk.audit.clipboard` record of the same transfer. Body: the clipboard map plus
-`content` (the transferred text, cut at a character boundary only when the record exceeds the payload limit; for `type` 1 in RTF or
-HTML, the data in that format) and `content_truncated`. A metadata record without its content
+`content` (the transferred text; the device cuts it so that its audit call fits the payload limit, and the api-server cuts a content record that is still larger than the limit; for `type` 1 from older devices in RTF or
+HTML, the data in that format) and `content_truncated` (true when either cut it). A metadata record without its content
 record means the content was lost. The api-server never stores the text.
 
 ## Test record

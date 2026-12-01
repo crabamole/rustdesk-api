@@ -687,7 +687,7 @@ for each transfer of clipboard text:
 | Field | Meaning |
 |---|---|
 | `type` | 1: controller → controlled, as `RemoteReceive` in §5. 2: controlled → controller. |
-| `format` | `text`, `rtf` or `html` for `type` 1; `text` for `type` 2 |
+| `format` | `text`; `rtf` or `html` appear only from older devices (`type` 1) |
 | `size` | bytes of the text that moved, after decompression; never the content |
 | `orig_size` | Bytes before the device's size limit (`clipboard-text-max-size`) cut the text: on the device clipboard (`type` 2) or in the viewer's reply (`type` 1). Older devices send it for `type` 2 only. |
 | `truncated` | `true` when the device cut the text. Absent means `false`. |

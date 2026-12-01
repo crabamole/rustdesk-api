@@ -1,6 +1,6 @@
 # Console settings simplification
 
-Status: proposed 2026-12-02.
+Status: implemented 2026-12-02, not released.
 
 The console has three groups of settings: device policy, audit export and audit retention. This
 change removes the options that add work for an administrator but give no real choice.

@@ -135,8 +135,8 @@ pub async fn run_policy(cmd: &PolicyCommand, db_url: &str) -> Result<String, Str
             if options.is_empty() {
                 lines.push("no settings managed".to_string());
             }
-            for (k, v) in options {
-                lines.push(format!("{k} = {}", if v.is_empty() { "(device default)" } else { &v }));
+            for (k, v) in utils::policy::allowed_options(options) {
+                lines.push(format!("{k} = {v}"));
             }
             Ok(lines.join("\n"))
         }
@@ -411,6 +411,16 @@ issuer = "https://idp.example.com"
         assert!(pushed.starts_with("policy re-pushed"), "{pushed}");
         let (s, _) = state.get_strategy(utils::policy::DEFAULT_STRATEGY_GUID).await.unwrap();
         assert!(s.modified_at > m);
+    }
+
+    #[rocket::async_test]
+    async fn policy_show_hides_unlisted_keys() {
+        let db_url = state::testing::fresh_database_url().await;
+        let state = ApiState::new_with_db(&db_url).await;
+        let opts = [("not-a-listed-key".to_string(), "x".to_string())].into();
+        state.set_strategy_options(utils::policy::DEFAULT_STRATEGY_GUID, &opts).await.unwrap();
+        let shown = run_policy(&PolicyCommand::Show, &db_url).await.unwrap();
+        assert!(!shown.contains("not-a-listed-key"), "{shown}");
     }
 
     #[rocket::async_test]

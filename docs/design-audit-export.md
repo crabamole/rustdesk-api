@@ -112,7 +112,7 @@ the contract that SIEM mappings are written against.
   devices, `type` 1 can be RTF or HTML data, and `format` says which. The device cuts the text at a character boundary so that
   the JSON-encoded call fits the SIEM payload limit (the heartbeat's `max`), and then sets
   `content_truncated`. The limit is at most 2 MiB, so the call always fits the api-server. The device never drops content.
-- If the SIEM payload limit got smaller after a device's last heartbeat, the api-server cuts a content record's text at a character boundary so that the record fits; `content_truncated` is then true.
+- When the content record is still larger than the SIEM payload limit (for example, the limit got smaller after the last heartbeat), the api-server cuts its text at a character boundary so that the record fits; `content_truncated` is then true.
 - The api-server stores the metadata row as today and never the text. It puts the content record
   in a memory queue of at most 16 MiB in the replica that received the call, and that replica
   sends it at once. When the queue is full, or after 3 failed tries, the record is dropped and
