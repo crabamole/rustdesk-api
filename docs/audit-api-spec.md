@@ -691,6 +691,13 @@ for each transfer of clipboard text:
 | `truncated` | `type` 2: `true` when the device cut the text. Absent means `false`. |
 | `info` | **JSON-encoded string**: controller `ip` and `name` |
 
+While the heartbeat answer has `audit_content` `{"on": true, "max": <bytes>}` (docs/design-audit-export.md),
+the device adds `content` (the text, cut to `max` bytes at a character boundary; for `type` 1 in
+RTF or HTML the data in that format) and `content_truncated`. When the body would exceed the
+api-server's 2 MiB limit, it sends the record without `content` and with `content_dropped: true`.
+The api-server stores the record as before and never the text: it passes the text to the audit
+export as a `rustdesk.audit.clipboard.content` record (docs/audit-export.md).
+
 - Transport: §2 (signed device call, `nonce` deduplication, response contract §2.3).
 - Server: store; attribute the controller user through the connection as for §5.
 - Admin read: `GET /api/audits/clipboard`, same query parameters as §9.1; rows carry `orig_size`

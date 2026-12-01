@@ -874,12 +874,13 @@ impl ApiState {
         ).await
     }
 
-    pub async fn audit_clipboard(&self, request: &utils::AuditClipboardRequest) -> Option<()> {
+    /// `Some(Some(guid))`: stored; `Some(None)`: dropped (unknown device or a retry); `None`: not stored.
+    pub async fn audit_clipboard(&self, request: &utils::AuditClipboardRequest) -> Option<Option<Vec<u8>>> {
         if !self.from_registered_device("clipboard", &request.id, &request.uuid).await {
-            return Some(());
+            return Some(None);
         }
         if !request.nonce.is_empty() && self.db.find_audit_clipboard_by_nonce(&request.nonce).await {
-            return Some(());
+            return Some(None);
         }
         let guid = uuid::Uuid::new_v4();
         let info = serde_json::json!({
@@ -900,7 +901,8 @@ impl ApiState {
             request.truncated,
             &info.to_string(),
             user.as_deref(),
-        ).await
+        ).await?;
+        Some(Some(guid.as_bytes().to_vec()))
     }
 
     pub async fn audit_alarm(&self, request: &utils::AuditAlarmRequest) -> Option<()> {
@@ -957,6 +959,12 @@ impl ApiState {
                 Err(AuditNoteError::Db)
             }
         }
+    }
+
+    /// Rows of `table` whose text form contains `text`. Test-only.
+    #[cfg(any(test, feature = "test-util"))]
+    pub async fn count_rows_containing_for_test(&self, table: &str, text: &str) -> i64 {
+        self.db.count_rows_containing_for_test(table, text).await
     }
 
     /// The note of a device's most recent conn row. Test-only (integration tests lack a read API yet).
@@ -2411,8 +2419,8 @@ mod tests {
             r#"{"id":"dev3","uuid":"dXVpZA==","peer_id":"viewer9","conn_id":4,"type":1,"format":"text","size":12,
                 "info":"{\"ip\":\"203.0.113.5\",\"name\":\"v\"}","nonce":"c1"}"#,
         ).unwrap();
-        state.audit_clipboard(&rec).await.unwrap();
-        state.audit_clipboard(&rec).await.unwrap();
+        assert!(state.audit_clipboard(&rec).await.unwrap().is_some());
+        assert_eq!(state.audit_clipboard(&rec).await, Some(None));
         assert_eq!(state.db.count_nonce_rows_for_test("audit_clipboard", "c1").await, 1);
         let row = state.db.audit_clipboard_row_for_test("c1").await;
         assert_eq!(row.remote, b"dev3".to_vec());

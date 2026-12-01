@@ -2280,6 +2280,15 @@ impl Database {
         }
     }
 
+    #[cfg(any(test, feature = "test-util"))]
+    pub(crate) async fn count_rows_containing_for_test(&self, table: &str, text: &str) -> i64 {
+        sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {table} t WHERE t::text LIKE $1"))
+            .bind(format!("%{text}%"))
+            .fetch_one(&self.pool)
+            .await
+            .unwrap()
+    }
+
     #[cfg(test)]
     pub(crate) async fn count_nonce_rows_for_test(&self, table: &str, nonce: &str) -> i64 {
         sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {table} WHERE info::jsonb->>'nonce' = $1"))

@@ -1,5 +1,6 @@
 //! Audit log export to an OTLP receiver (docs/design-audit-export.md): the exporter task, the
 //! sender and the content flag devices read from the heartbeat.
+pub mod content;
 pub mod exporter;
 pub mod record;
 pub mod sender;
@@ -39,6 +40,7 @@ pub fn content_max(configured: bool, c: &AuditExportConfig) -> Option<u64> {
 /// Rocket state of the export.
 pub struct AuditExport {
     sender: Option<Arc<sender::OtlpSender>>,
+    queue: std::sync::OnceLock<content::ContentQueue>,
     pub flag: Arc<ContentFlag>,
     stop: tokio::sync::watch::Sender<bool>,
     task: Mutex<Option<tokio::task::JoinHandle<()>>>,
@@ -48,6 +50,7 @@ impl AuditExport {
     pub fn new(sender: Option<sender::OtlpSender>) -> Self {
         Self {
             sender: sender.map(Arc::new),
+            queue: std::sync::OnceLock::new(),
             flag: Arc::default(),
             stop: tokio::sync::watch::channel(false).0,
             task: Mutex::new(None),
@@ -73,6 +76,7 @@ impl AuditExport {
     /// Starts the exporter at liftoff; without an endpoint there is nothing to send.
     pub fn spawn(&self, store: AuditExportStore) {
         let Some(sender) = self.sender.clone() else { return };
+        let _ = self.queue.set(content::ContentQueue::start(sender.clone(), content::QUEUE_BYTES));
         // Each replica reads the content setting every 30 s; a heartbeat never reads the database for it.
         let (flag, flag_store) = (self.flag.clone(), store.clone());
         tokio::spawn(async move {
@@ -86,6 +90,18 @@ impl AuditExport {
         });
         let handle = tokio::spawn(exporter::run(store, sender, exporter::Timings::default(), self.stop.subscribe()));
         *self.task.lock().unwrap() = Some(handle);
+    }
+
+    /// The content record of a stored clipboard row, while content is on: queued at once, never stored.
+    pub async fn content(&self, store: &AuditExportStore, guid: &[u8], request: &utils::AuditClipboardRequest) {
+        if request.content_dropped {
+            log::info!("audit content: the device sent none (over the request limit), guid {}", record::guid_text(guid));
+        }
+        let Some(AuditContent { max, .. }) = self.flag.get() else { return };
+        let (Some(text), Some(queue)) = (request.content.as_deref(), self.queue.get()) else { return };
+        let Some(row) = store.clipboard_row(guid).await else { return };
+        let (text, cut) = content::cut(text, usize::try_from(max).unwrap_or(usize::MAX));
+        queue.push(record::guid_text(guid), record::content_record(&row, text, request.content_truncated || cut));
     }
 
     /// Clean shutdown: the exporter writes its position and ends; waits at most 5 s.

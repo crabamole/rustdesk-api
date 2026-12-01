@@ -341,3 +341,56 @@ async fn test_heartbeat_names_content_only_while_it_goes_out() {
     api(&client, &admin, "POST", "/api/audit/export/stop", None).await;
     assert!(heartbeat(&client).await.get("audit_content").is_none());
 }
+
+async fn post_clipboard(client: &Client, nonce: &str, content: Option<&str>) {
+    let mut body = json!({"id": "clip1", "uuid": "Y2xpcDE=", "peer_id": "viewer1", "conn_id": 1, "type": 1,
+        "format": "text", "size": 10, "info": "{}", "nonce": nonce});
+    if let Some(c) = content {
+        body["content"] = json!(c);
+        body["content_truncated"] = json!(false);
+    }
+    let body = body.to_string();
+    let resp = client.post("/api/audit/clipboard").header(ContentType::JSON)
+        .signed_body("/api/audit/clipboard", body).dispatch().await;
+    assert_eq!(resp.status(), Status::Ok);
+    assert_eq!(resp.into_string().await.unwrap_or_default(), "");
+}
+
+fn body_text(r: &LogRecord, key: &str) -> Option<Av> {
+    match r.body.clone()?.value? {
+        Av::KvlistValue(l) => l.values.into_iter().find(|kv| kv.key == key)?.value?.value,
+        _ => None,
+    }
+}
+
+#[rocket::async_test]
+async fn test_clipboard_content_goes_out_only_while_on_and_is_never_stored() {
+    let r = receiver().await;
+    let client = client_on(&fresh_db().await, Some(&r.url)).await;
+    let admin = login_admin(&client).await;
+    let state = client.rocket().state::<state::ApiState>().unwrap();
+    state.test_register_device("clip1", "Y2xpcDE=").await;
+    post_clipboard(&client, "n-c0", Some("secret-zero")).await;
+    api(&client, &admin, "PUT", "/api/audit/export/settings", Some(r#"{"content":true,"content_cap_kib":1}"#)).await;
+    api(&client, &admin, "POST", "/api/audit/export/start", Some(r#"{"from":"now"}"#)).await;
+
+    let long = format!("secret-one {}", "é".repeat(600));
+    post_clipboard(&client, "n-c1", Some(&long)).await;
+    assert!(r.wait(|r| !r.got("rustdesk.audit.clipboard.content").is_empty()).await, "the content record goes out at once");
+    let content = r.got("rustdesk.audit.clipboard.content").remove(0);
+    let Some(Av::StringValue(text)) = body_text(&content, "content") else { panic!("no content") };
+    assert!(text.starts_with("secret-one") && text.len() <= 1024 && text.len() > 1020, "cut to the cap at a character boundary: {}", text.len());
+    assert_eq!(body_text(&content, "content_truncated"), Some(Av::BoolValue(true)));
+    let guid = attr(&content, "rustdesk.audit.guid");
+    assert!(r.wait(|r| r.got("rustdesk.audit.clipboard").iter().any(|m| attr(m, "rustdesk.audit.guid") == guid)).await,
+        "the metadata record of the same transfer arrives with the same guid");
+
+    api(&client, &admin, "PUT", "/api/audit/export/settings", Some(r#"{"content":false,"content_cap_kib":1}"#)).await;
+    post_clipboard(&client, "n-c2", Some("secret-two")).await;
+    assert!(r.wait(|r| r.got("rustdesk.audit.clipboard").len() >= 2).await);
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert_eq!(r.got("rustdesk.audit.clipboard.content").len(), 1, "no content while off, none from before the start");
+    for table in ["audit_clipboard", "audit_console", "settings"] {
+        assert_eq!(state.count_rows_containing_for_test(table, "secret-").await, 0, "{table} holds no clipboard text");
+    }
+}

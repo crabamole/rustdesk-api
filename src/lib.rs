@@ -1221,11 +1221,17 @@ async fn audit_export_test(
 #[post("/api/audit/clipboard", format = "application/json", data = "<request>")]
 async fn audit_clipboard(
     state: &State<ApiState>,
+    export: &State<audit_export::AuditExport>,
     request: device_call::SignedDevice<utils::AuditClipboardRequest>,
 ) -> String {
     log::debug!("audit_clipboard: {:?}", request);
     match state.audit_clipboard(&request).await {
-        Some(()) => String::new(),
+        Some(stored) => {
+            if let Some(guid) = stored {
+                export.content(&state.audit_export_store(), &guid, &request).await;
+            }
+            String::new()
+        }
         None => r#"{"error":"audit record not stored"}"#.to_owned(),
     }
 }

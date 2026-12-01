@@ -27,7 +27,7 @@ Update this file with every API change.
 | GET | /api/oidc/callback | [I] | ours | the IdP's redirect target: `code` sends the one-time `result` to `returnTo`; `error` (e.g. the user cancelled) sends `error=login_failed`; each outcome is written to the login audit |
 | POST | /api/logout | [C] `flutter/lib/models/user_model.dart` | implemented | |
 | POST | /api/currentUser | [C] `flutter/lib/models/user_model.dart` | implemented | also refreshes the last-seen time of a machine recorded by a login |
-| POST | /api/audit/conn | [C] `src/server/connection.rs` | implemented | connection lifecycle (`new`, `authorized`, `close`) and session-menu note (§4) per audit-api-spec.md §3-4; stored only from a registered `(id, uuid)` (§12.1) |
+| POST | /api/audit/conn | [C] `src/server/connection.rs` | implemented | connection lifecycle (`new`, `authorized`, `close`) and session-menu note (§4) per audit-api-spec.md §3-4; stored only from a registered `(id, uuid)` (§12.1); optional `content`, `content_truncated`, `content_dropped` while the heartbeat's `audit_content` is on: passed to the audit export, never stored (docs/design-audit-export.md) |
 | POST | /api/audit/file | [C] `src/server/connection.rs` | implemented | see audit-api-spec.md §5; stored only from a registered `(id, uuid)` (§12.1) |
 | POST | /api/audit/clipboard | [C] `src/server/connection.rs` | implemented | crabamole addition, not in Pro; see audit-api-spec.md §15 (`type` 1 viewer → device, `type` 2 device → viewer with `orig_size`, `truncated`); stored only from a registered `(id, uuid)` (§12.1) |
 | POST | /api/audit/alarm | [C] `src/server/connection.rs` | implemented | see audit-api-spec.md §6; stored only from a registered `(id, uuid)` (§12.1) |

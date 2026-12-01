@@ -367,7 +367,7 @@ pub struct AuditFileLog {
     pub created_at: i64,
 }
 
-#[derive(Deserialize, Debug, JsonSchema)]
+#[derive(Deserialize, JsonSchema)]
 pub struct AuditClipboardRequest {
     #[serde(default)]
     pub id: String,
@@ -392,6 +392,37 @@ pub struct AuditClipboardRequest {
     pub info: String,
     #[serde(default)]
     pub nonce: String,
+    /// The clipboard text, while the heartbeat's `audit_content` is on (docs/design-audit-export.md).
+    /// Passed to the audit export only; never stored or logged.
+    #[serde(default)]
+    pub content: Option<String>,
+    #[serde(default)]
+    pub content_truncated: bool,
+    /// The device left `content` out: the call would have exceeded the request limit.
+    #[serde(default)]
+    pub content_dropped: bool,
+}
+
+/// Without the clipboard text: the handler logs requests at debug level.
+impl std::fmt::Debug for AuditClipboardRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AuditClipboardRequest")
+            .field("id", &self.id)
+            .field("uuid", &self.uuid)
+            .field("peer_id", &self.peer_id)
+            .field("conn_id", &self.conn_id)
+            .field("clipboard_type", &self.clipboard_type)
+            .field("format", &self.format)
+            .field("size", &self.size)
+            .field("orig_size", &self.orig_size)
+            .field("truncated", &self.truncated)
+            .field("info", &self.info)
+            .field("nonce", &self.nonce)
+            .field("content_bytes", &self.content.as_ref().map(String::len))
+            .field("content_truncated", &self.content_truncated)
+            .field("content_dropped", &self.content_dropped)
+            .finish()
+    }
 }
 
 /// `GET /api/audits/clipboard` row (audit-api-spec.md §15).
@@ -1226,6 +1257,15 @@ pub struct StrategyPush {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_clipboard_request_never_prints_its_text() {
+        let r: super::AuditClipboardRequest = serde_json::from_str(r#"{"id":"d","type":1,"content":"secret text","content_truncated":true}"#).unwrap();
+        assert_eq!((r.content.as_deref(), r.content_truncated, r.content_dropped), (Some("secret text"), true, false));
+        let printed = format!("{r:?}");
+        assert!(!printed.contains("secret"), "{printed}");
+        assert!(printed.contains("content_bytes: Some(11)"), "{printed}");
+    }
+
     use super::*;
 
     // --- BoolVisitor / from_str_to_bool / from_bool_to_str ---
