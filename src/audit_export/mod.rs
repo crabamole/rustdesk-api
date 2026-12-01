@@ -14,6 +14,8 @@ use std::{
 };
 use utils::audit_export::{AuditContent, AuditExportConfig, ExportTestResult};
 
+const FLAG_REFRESH: Duration = Duration::from_secs(30);
+
 /// Bytes of clipboard text devices add to their audit calls; 0 while content is off.
 #[derive(Default)]
 pub struct ContentFlag(AtomicU64);
@@ -71,6 +73,17 @@ impl AuditExport {
     /// Starts the exporter at liftoff; without an endpoint there is nothing to send.
     pub fn spawn(&self, store: AuditExportStore) {
         let Some(sender) = self.sender.clone() else { return };
+        // Each replica reads the content setting every 30 s; a heartbeat never reads the database for it.
+        let (flag, flag_store) = (self.flag.clone(), store.clone());
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(FLAG_REFRESH);
+            loop {
+                tick.tick().await;
+                if let Some(c) = flag_store.config().await {
+                    flag.set(content_max(true, &c));
+                }
+            }
+        });
         let handle = tokio::spawn(exporter::run(store, sender, exporter::Timings::default(), self.stop.subscribe()));
         *self.task.lock().unwrap() = Some(handle);
     }

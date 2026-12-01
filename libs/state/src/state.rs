@@ -655,9 +655,10 @@ impl ApiState {
                 strategy: Some(StrategyPush { config_options: utils::policy::allowed_options(options) }),
                 disconnect: Vec::new(),
                 admission: None,
+                audit_content: None,
             },
-            Some((s, _)) => HeartbeatResponse { modified_at: s.modified_at, strategy: None, disconnect: Vec::new(), admission: None },
-            None => HeartbeatResponse { modified_at: device_modified_at, strategy: None, disconnect: Vec::new(), admission: None },
+            Some((s, _)) => HeartbeatResponse { modified_at: s.modified_at, strategy: None, disconnect: Vec::new(), admission: None, audit_content: None },
+            None => HeartbeatResponse { modified_at: device_modified_at, strategy: None, disconnect: Vec::new(), admission: None, audit_content: None },
         }
     }
 

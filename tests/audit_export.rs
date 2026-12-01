@@ -307,3 +307,37 @@ async fn test_export_api_refuses_non_admins() {
         assert!(s == Status::Unauthorized || s == Status::Forbidden, "{method} {path}: {s}");
     }
 }
+
+trait SignedBody {
+    fn signed_body(self, path: &str, body: impl AsRef<[u8]>) -> Self;
+}
+
+impl SignedBody for rocket::local::asynchronous::LocalRequest<'_> {
+    fn signed_body(self, path: &str, body: impl AsRef<[u8]>) -> Self {
+        let header = state::device_call::testing::test_header(path, body.as_ref());
+        self.header(Header::new(state::device_call::HEADER, header)).body(body)
+    }
+}
+
+/// Heartbeat of device `hb1`; the test registers it once (`peer.id` is unique).
+async fn heartbeat(client: &Client) -> Value {
+    let resp = client.post("/api/heartbeat").header(ContentType::JSON)
+        .signed_body("/api/heartbeat", r#"{"id":"hb1","modified_at":0,"uuid":"aGIx","ver":1}"#).dispatch().await;
+    assert_eq!(resp.status(), Status::Ok);
+    resp.into_json().await.unwrap()
+}
+
+#[rocket::async_test]
+async fn test_heartbeat_names_content_only_while_it_goes_out() {
+    let r = receiver().await;
+    let client = client_on(&fresh_db().await, Some(&r.url)).await;
+    client.rocket().state::<state::ApiState>().unwrap().test_register_device("hb1", "aGIx").await;
+    let admin = login_admin(&client).await;
+    assert!(heartbeat(&client).await.get("audit_content").is_none(), "off by default");
+    api(&client, &admin, "PUT", "/api/audit/export/settings", Some(r#"{"content":true,"content_cap_kib":128}"#)).await;
+    assert!(heartbeat(&client).await.get("audit_content").is_none(), "content on, but the export is stopped");
+    api(&client, &admin, "POST", "/api/audit/export/start", Some(r#"{"from":"now"}"#)).await;
+    assert_eq!(heartbeat(&client).await["audit_content"], json!({"on": true, "max": 131072}));
+    api(&client, &admin, "POST", "/api/audit/export/stop", None).await;
+    assert!(heartbeat(&client).await.get("audit_content").is_none());
+}

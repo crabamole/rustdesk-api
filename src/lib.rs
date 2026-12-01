@@ -1397,7 +1397,7 @@ async fn logout(
 /// the device policy when the device's `modified_at` differs from it.  <br>
 #[openapi(tag = "peer")]
 #[post("/api/heartbeat", format = "application/json", data = "<request>")]
-async fn heartbeat(state: &State<ApiState>, request: device_call::SignedDevice<HeartbeatRequest>) -> Json<HeartbeatResponse> {
+async fn heartbeat(state: &State<ApiState>, export: &State<audit_export::AuditExport>, request: device_call::SignedDevice<HeartbeatRequest>) -> Json<HeartbeatResponse> {
     log::debug!("heartbeat: {:?}", request);
     let heartbeat = request.0;
     let device_modified_at = heartbeat.modified_at as i64;
@@ -1408,6 +1408,7 @@ async fn heartbeat(state: &State<ApiState>, request: device_call::SignedDevice<H
     let mut response = state.policy_for_heartbeat(device_modified_at).await;
     response.disconnect = disconnect;
     response.admission = admission;
+    response.audit_content = export.flag.get();
     Json(response)
 }
 

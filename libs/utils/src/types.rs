@@ -1208,6 +1208,9 @@ pub struct HeartbeatResponse {
     /// The device's admission state, only with DEVICE_ADMISSION=Y (rustdesk docs/design-device-admission.md).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub admission: Option<Admission>,
+    /// Clipboard text devices add to their clipboard audit calls (docs/design-audit-export.md); absent: off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub audit_content: Option<crate::audit_export::AuditContent>,
 }
 
 /// Body of `POST /api/peers/<id>/admission`.
