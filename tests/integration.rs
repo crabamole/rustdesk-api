@@ -180,10 +180,10 @@ async fn test_heartbeat_accepts_live_connections() {
 #[rocket::async_test]
 async fn test_heartbeat_sends_policy_when_device_is_behind() {
     let (client, _dir) = test_client().await;
-    let m = set_policy(&client, &[("enable-clipboard", "N"), ("enable-audio", "")]).await;
+    let m = set_policy(&client, &[("enable-clipboard", "N"), ("enable-audio", "Y")]).await;
     let body = heartbeat(&client, 0).await;
     assert_eq!(body["modified_at"], m);
-    assert_eq!(body["strategy"]["config_options"], serde_json::json!({"enable-clipboard": "N", "enable-audio": ""}));
+    assert_eq!(body["strategy"]["config_options"], serde_json::json!({"enable-clipboard": "N", "enable-audio": "Y"}));
 }
 
 #[rocket::async_test]
@@ -199,10 +199,19 @@ async fn test_heartbeat_never_sends_keys_outside_the_allow_list() {
     let (client, _dir) = test_client().await;
     let state = client.rocket().state::<state::ApiState>().unwrap();
     // Bypasses API validation, as a hand-edited database would.
-    let planted = [("api-server".to_string(), "http://evil".to_string()), ("enable-camera".to_string(), "N".to_string())].into();
+    let planted = [
+        ("api-server".to_string(), "http://evil".to_string()),
+        ("enable-camera".to_string(), "N".to_string()),
+        ("enable-audio".to_string(), String::new()),
+        ("enable-file-copy-paste".to_string(), "N".to_string()),
+    ].into();
     state.set_strategy_options(DEFAULT_STRATEGY, &planted).await.unwrap();
     let body = heartbeat(&client, 0).await;
     assert_eq!(body["strategy"]["config_options"], serde_json::json!({"enable-camera": "N"}));
+    let admin = login_admin(&client).await;
+    let strategy: Value = client.get(format!("/api/strategies/{DEFAULT_STRATEGY}")).header(ContentType::JSON).header(auth_header(&admin))
+        .dispatch().await.into_json().await.unwrap();
+    assert_eq!(strategy["options"], serde_json::json!({"enable-camera": "N"}), "the console never sees a stored value outside the allow-list");
 }
 
 #[rocket::async_test]
@@ -1105,13 +1114,13 @@ async fn test_strategy_get_update_repush() {
     let resp = client.get(&path).header(ContentType::JSON).header(auth_header(&token)).dispatch().await;
     let body: Value = resp.into_json().await.unwrap();
     assert_eq!(body["options"], serde_json::json!({}));
-    assert_eq!(body["keys"].as_array().unwrap().len(), 17);
+    assert_eq!(body["keys"].as_array().unwrap().len(), 16);
 
     let resp = client.put(&path).header(ContentType::JSON).header(auth_header(&token))
-        .body(r#"{"options":{"enable-clipboard":"N","access-mode":""}}"#).dispatch().await;
+        .body(r#"{"options":{"enable-clipboard":"N","access-mode":"view"}}"#).dispatch().await;
     assert_eq!(resp.status(), Status::Ok);
     let saved: Value = resp.into_json().await.unwrap();
-    assert_eq!(saved["options"], serde_json::json!({"enable-clipboard": "N", "access-mode": ""}));
+    assert_eq!(saved["options"], serde_json::json!({"enable-clipboard": "N", "access-mode": "view"}));
 
     let resp = client.post(format!("{path}/repush")).header(ContentType::JSON).header(auth_header(&token)).dispatch().await;
     assert_eq!(resp.status(), Status::Ok);
@@ -1140,6 +1149,11 @@ async fn test_strategy_update_rejects_invalid_options() {
         .body(r#"{"options":{"enable-clipboard":"N","relay-server":"evil"}}"#).dispatch().await;
     assert_eq!(resp.status(), Status::BadRequest);
     assert!(resp.into_string().await.unwrap().contains("relay-server"));
+    for (key, body) in [("enable-audio", r#"{"options":{"enable-audio":""}}"#), ("enable-file-copy-paste", r#"{"options":{"enable-file-copy-paste":"N"}}"#)] {
+        let resp = client.put(&path).header(ContentType::JSON).header(auth_header(&token)).body(body).dispatch().await;
+        assert_eq!(resp.status(), Status::BadRequest, "{key}");
+        assert!(resp.into_string().await.unwrap().contains(key));
+    }
     let resp = client.get(&path).header(ContentType::JSON).header(auth_header(&token)).dispatch().await;
     let body: Value = resp.into_json().await.unwrap();
     assert_eq!(body["options"], serde_json::json!({}), "nothing saved");

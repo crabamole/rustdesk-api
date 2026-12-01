@@ -64,7 +64,7 @@ Upstream clients log in by polling `GET /api/oidc/auth-query`; that login is not
 | Method | Path | Source | Status | Notes |
 |---|---|---|---|---|
 | GET | /api/strategies | [S] `strategies.py` | implemented | Default only; detail shape is ours, Pro's is unpublished |
-| GET | /api/strategies/{guid} | [S] `strategies.py` | implemented | Default only; detail shape is ours, Pro's is unpublished |
+| GET | /api/strategies/{guid} | [S] `strategies.py` | implemented | Default only; detail shape is ours, Pro's is unpublished; `options` leaves out stored values outside the allow-list |
 | PUT | /api/strategies/{guid}/status | [S] `strategies.py` | missing | needs named policies |
 | POST | /api/strategies/assign | [S] `strategies.py` | missing | needs named policies |
 | GET | /api/devices | [S] `strategies.py` (also `devices.py`) | missing | no `/api/devices*` route exists |
@@ -156,7 +156,7 @@ Upstream clients log in by polling `GET /api/oidc/auth-query`; that login is not
 | Method | Path | Notes |
 |---|---|---|
 | POST | /api/ab/get | alias of `GET /api/ab` (same handler); not called by our client fork |
-| PUT | /api/strategies/{guid} | edit options; Pro edits in its console only |
+| PUT | /api/strategies/{guid} | edit options; Pro edits in its console only; 400 for a key outside the allow-list (also `enable-file-copy-paste`) or an empty value |
 | POST | /api/strategies/{guid}/repush | force re-push to all devices |
 | POST | /api/enable-users | bulk enable/disable by uuid list |
 | POST | /api/user | create user (Pro uses `POST /api/users`) |

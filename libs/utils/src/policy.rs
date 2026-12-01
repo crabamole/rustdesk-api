@@ -19,7 +19,6 @@ const POLICY_KEYS: &[PolicyKey] = &[
     PolicyKey { key: "enable-keyboard", label: "Keyboard and mouse", values: YN },
     PolicyKey { key: "enable-clipboard", label: "Clipboard", values: YN },
     PolicyKey { key: "enable-file-transfer", label: "File transfer", values: YN },
-    PolicyKey { key: "enable-file-copy-paste", label: "File copy and paste", values: YN },
     PolicyKey { key: "enable-audio", label: "Audio", values: YN },
     PolicyKey { key: "enable-camera", label: "Camera", values: YN },
     PolicyKey { key: "enable-terminal", label: "Terminal", values: YN },
@@ -34,7 +33,7 @@ const POLICY_KEYS: &[PolicyKey] = &[
     PolicyKey { key: "one-way-clipboard-redirection", label: "Clipboard direction", values: YN },
     PolicyKey {
         key: "clipboard-text-max-size",
-        label: "Clipboard text size limit (device to viewer)",
+        label: "Clipboard text size limit",
         values: &["1K", "4K", "16K", "64K", "256K", "1M", "unlimited"],
     },
 ];
@@ -44,11 +43,10 @@ fn find(key: &str) -> Option<&'static PolicyKey> {
 }
 
 fn is_allowed(key: &str, value: &str) -> bool {
-    find(key).is_some_and(|k| value.is_empty() || k.values.contains(&value))
+    find(key).is_some_and(|k| k.values.contains(&value))
 }
 
 /// `Err` names the first key that is not a policy setting or has a value outside its list.
-/// `""` (device default) is always valid.
 pub fn validate_options(options: &BTreeMap<String, String>) -> Result<(), String> {
     for (key, value) in options {
         let Some(k) = find(key) else {
@@ -86,9 +84,16 @@ mod tests {
     }
 
     #[test]
-    fn accepts_allowed_values_and_device_default() {
-        let opts = map(&[("enable-clipboard", "N"), ("access-mode", "view"), ("enable-audio", "")]);
-        assert_eq!(validate_options(&opts), Ok(()));
+    fn accepts_allowed_values_and_refuses_an_empty_value() {
+        assert_eq!(validate_options(&map(&[("enable-clipboard", "N"), ("access-mode", "view")])), Ok(()));
+        let err = validate_options(&map(&[("enable-audio", "")])).unwrap_err();
+        assert!(err.contains("enable-audio"), "{err}");
+    }
+
+    #[test]
+    fn file_copy_and_paste_is_not_a_policy_setting() {
+        let err = validate_options(&map(&[("enable-file-copy-paste", "N")])).unwrap_err();
+        assert!(err.contains("enable-file-copy-paste"), "{err}");
     }
 
     #[test]
@@ -106,8 +111,8 @@ mod tests {
 
     #[test]
     fn allowed_options_drops_everything_else() {
-        let opts = map(&[("enable-clipboard", "N"), ("api-server", "http://x"), ("access-mode", "bogus"), ("enable-audio", "")]);
-        assert_eq!(allowed_options(opts), map(&[("enable-clipboard", "N"), ("enable-audio", "")]));
+        let opts = map(&[("enable-clipboard", "N"), ("api-server", "http://x"), ("access-mode", "bogus"), ("enable-audio", ""), ("enable-file-copy-paste", "N")]);
+        assert_eq!(allowed_options(opts), map(&[("enable-clipboard", "N")]));
     }
 
     #[test]
@@ -115,14 +120,16 @@ mod tests {
         let opts = map(&[("one-way-clipboard-redirection", "N"), ("clipboard-text-max-size", "4K")]);
         assert_eq!(validate_options(&opts), Ok(()));
         assert!(validate_options(&map(&[("clipboard-text-max-size", "2K")])).is_err());
-        assert_eq!(validate_options(&map(&[("clipboard-text-max-size", "")])), Ok(()));
+        assert!(validate_options(&map(&[("clipboard-text-max-size", "")])).is_err());
     }
 
     #[test]
     fn key_info_lists_every_key_once() {
         let info = key_info();
-        assert_eq!(info.len(), 17);
+        assert_eq!(info.len(), 16);
         let access = info.iter().find(|k| k.key == "access-mode").unwrap();
         assert_eq!(access.values, vec!["custom", "full", "view"]);
+        let size = info.iter().find(|k| k.key == "clipboard-text-max-size").unwrap();
+        assert_eq!(size.label, "Clipboard text size limit");
     }
 }

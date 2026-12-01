@@ -2746,7 +2746,7 @@ async fn load_strategy(state: &ApiState, guid: &str) -> Result<Json<Strategy>, (
         .get_strategy(guid)
         .await
         .ok_or((Status::NotFound, format!("no strategy {guid}")))?;
-    Ok(Json(strategy_with_keys(summary, options)))
+    Ok(Json(strategy_with_keys(summary, utils::policy::allowed_options(options))))
 }
 
 /// # List strategies
@@ -2768,9 +2768,8 @@ async fn strategies(
 
 /// # Get a strategy
 ///
-/// Pro-compatible (`strategies.py view`). `options` holds the managed settings (a missing
-/// key is not managed, `""` resets it to the device default); `keys` lists every setting a
-/// policy may manage.
+/// Pro-compatible (`strategies.py view`). `options` holds the managed settings (a missing key is
+/// not managed); `keys` lists every setting a policy may manage.
 #[openapi(tag = "strategy")]
 #[get("/api/strategies/<guid>", format = "application/json")]
 async fn strategy_get(
@@ -2784,7 +2783,7 @@ async fn strategy_get(
 /// # Update a strategy's options
 ///
 /// Not in Pro's published API. Replaces the managed settings; devices receive them on
-/// their next heartbeat. 400 names the first invalid setting; nothing is saved then.
+/// their next heartbeat. 400 names the first invalid setting or empty value; nothing is saved then.
 #[openapi(tag = "strategy")]
 #[put("/api/strategies/<guid>", format = "application/json", data = "<request>")]
 async fn strategy_update(
