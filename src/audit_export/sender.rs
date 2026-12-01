@@ -82,7 +82,7 @@ impl OtlpSender {
             .body(body)
             .send()
             .await
-            .map_err(|e| SendError { status: None, message: error_chain(&e) })?;
+            .map_err(|e| SendError { status: None, message: error_chain(&e.without_url()) })?;
         let status = resp.status().as_u16();
         if resp.status().is_success() {
             return Ok(status);
@@ -239,6 +239,14 @@ mod tests {
         assert!(e.message.starts_with("HTTP 401: nope"), "{}", e.message);
         let closed = OtlpSender::new(&ExportTarget { endpoint: "http://127.0.0.1:9".into(), ..Default::default() }).unwrap();
         assert_eq!(closed.send(&req).await.unwrap_err().status, None);
+    }
+
+    #[tokio::test]
+    async fn a_transport_error_does_not_carry_the_endpoint_url() {
+        let closed = OtlpSender::new(&ExportTarget { endpoint: "http://user:secret@127.0.0.1:9".into(), ..Default::default() }).unwrap();
+        let e = closed.send(&crate::audit_export::record::request(vec![])).await.unwrap_err();
+        assert_eq!(e.status, None);
+        assert!(!e.message.is_empty() && !e.message.contains("secret") && !e.message.contains("/v1/logs"), "{}", e.message);
     }
 
     #[test]
