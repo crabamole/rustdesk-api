@@ -162,5 +162,5 @@ record means the content was lost. The api-server never stores the text.
 
 ## Test record
 
-`POST /api/audit/export/test` sends one `rustdesk.audit.test` record. It uses the send time and carries only `rustdesk.audit.guid` (a random UUID). It and waits for the reply.
+`POST /api/audit/export/test` sends one `rustdesk.audit.test` record. It uses the send time and carries only `rustdesk.audit.guid` (a random UUID). The request waits for the reply.
 The request can take up to 30 s (the sender timeout).
