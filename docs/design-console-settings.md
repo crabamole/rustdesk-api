@@ -21,14 +21,14 @@ change removes the options that add work for an administrator but give no real c
   the device policy `clipboard-text-max-size` limits the transfer (see Device policy).
 - Payload limits:
   1. **SIEM payload limit**, a console setting: the largest OTLP request the api-server sends.
-     Default 1024 KiB; range 16 to 5120 KiB. It applies to every record kind.
-  2. **api-server**: a fixed 2 MiB limit on each JSON request it receives.
+     Default 1024 KiB; range 16 to 2048 KiB. It applies to every record kind.
+  2. **api-server**: a fixed 2 MiB limit on each JSON request it receives (as now).
   3. **Device**: a fixed 2 MiB limit on each request it sends to the api-server.
-  4. A device's clipboard audit call is also bound by the SIEM payload limit.
+  4. A device's clipboard audit call is bound by the SIEM payload limit.
 - The heartbeat field `audit_content` gives devices the SIEM payload limit while content is on.
   The device cuts the text, at a character boundary, so that the JSON-encoded audit call fits the
-  smaller of the SIEM payload limit and 2 MiB, and sets `content_truncated`. The device no longer
-  drops content (`content_dropped` goes away).
+  SIEM payload limit, and sets `content_truncated`. The limit is at most 2 MiB, so the call always
+  fits the api-server. The device no longer drops content (`content_dropped` goes away).
 - The exporter fills each OTLP request up to the SIEM payload limit. If the limit got smaller after
   a device's last heartbeat, the api-server cuts a content record's text so that it fits. Any other
   record larger than the limit is sent alone; if the receiver refuses it, the normal retry applies
