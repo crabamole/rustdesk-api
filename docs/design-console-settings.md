@@ -69,6 +69,16 @@ does not change.
   device to viewer only. The clipboard audit row records `orig_size` and `truncated` for both
   types.
 - The other 15 keys keep their stock meaning.
+
+## Clipboard formats
+
+- The clipboard carries plain text only, in both directions. Users expect the same behavior both
+  ways; device to viewer is already text only.
+- Viewer to device: native and web viewers offer only the text format; RTF and HTML are no longer
+  offered. A device ignores an RTF or HTML offer or reply from an older viewer.
+- So every clipboard audit record has `format` `text`, and a cut never breaks markup.
+- Release notes say: "Copy and paste into a device is plain text only, as in the other direction.
+  RTF and HTML formatting is no longer sent."
 - Release notes say: "File copy and paste is removed from the device policy; it had no effect.
   File transfer controls it."
 
