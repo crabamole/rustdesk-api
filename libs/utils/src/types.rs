@@ -1257,16 +1257,16 @@ pub struct StrategyPush {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     #[test]
     fn a_clipboard_request_never_prints_its_text() {
-        let r: super::AuditClipboardRequest = serde_json::from_str(r#"{"id":"d","type":1,"content":"secret text","content_truncated":true}"#).unwrap();
+        let r: AuditClipboardRequest = serde_json::from_str(r#"{"id":"d","type":1,"content":"secret text","content_truncated":true}"#).unwrap();
         assert_eq!((r.content.as_deref(), r.content_truncated, r.content_dropped), (Some("secret text"), true, false));
         let printed = format!("{r:?}");
         assert!(!printed.contains("secret"), "{printed}");
         assert!(printed.contains("content_bytes: Some(11)"), "{printed}");
     }
-
-    use super::*;
 
     // --- BoolVisitor / from_str_to_bool / from_bool_to_str ---
 
