@@ -51,7 +51,8 @@ pub struct OtlpSender {
 
 impl OtlpSender {
     pub fn new(target: &ExportTarget) -> Result<Self, String> {
-        let url = format!("{}/v1/logs", target.endpoint);
+        let endpoint = target.endpoint.trim_end_matches('/').to_string();
+        let url = format!("{endpoint}/v1/logs");
         reqwest::Url::parse(&url).map_err(|e| format!("audit export endpoint {:?}: {e}", target.endpoint))?;
         let headers = match &target.headers_dir {
             Some(dir) => read_headers(dir)?,
@@ -62,7 +63,7 @@ impl OtlpSender {
             builder = with_tls(builder, dir)?;
         }
         let client = builder.build().map_err(|e| format!("audit export client: {e}"))?;
-        Ok(Self { endpoint: target.endpoint.clone(), url, headers, client })
+        Ok(Self { endpoint, url, headers, client })
     }
 
     pub fn endpoint(&self) -> &str {
@@ -124,6 +125,9 @@ fn read_headers(dir: &Path) -> Result<HeaderMap, String> {
         }
         let value = std::fs::read_to_string(&path).map_err(|e| format!("audit export header {name}: {e}"))?;
         let header = HeaderName::from_bytes(name.as_bytes()).map_err(|_| format!("audit export header {name:?}: not a header name"))?;
+        if header == CONTENT_TYPE || header == CONTENT_ENCODING {
+            return Err(format!("audit export header {name}: the sender sets this header itself"));
+        }
         let mut value = HeaderValue::from_str(value.trim_end_matches(['\r', '\n']))
             .map_err(|_| format!("audit export header {name}: the value is not a valid header value"))?;
         value.set_sensitive(true);
@@ -133,15 +137,23 @@ fn read_headers(dir: &Path) -> Result<HeaderMap, String> {
 }
 
 fn with_tls(mut builder: reqwest::ClientBuilder, dir: &Path) -> Result<reqwest::ClientBuilder, String> {
-    let read = |n: &str| std::fs::read(dir.join(n)).ok();
-    if let Some(ca) = read("ca.crt") {
-        for cert in reqwest::Certificate::from_pem_bundle(&ca).map_err(|e| format!("audit export ca.crt: {e}"))? {
+    let read = |n: &str| match std::fs::read(dir.join(n)) {
+        Ok(v) => Ok(Some(v)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("audit export {n}: {e}")),
+    };
+    if let Some(ca) = read("ca.crt")? {
+        let certs = reqwest::Certificate::from_pem_bundle(&ca).map_err(|e| format!("audit export ca.crt: {e}"))?;
+        if certs.is_empty() {
+            return Err("audit export ca.crt: no certificate in the file".into());
+        }
+        for cert in certs {
             builder = builder.add_root_certificate(cert);
         }
     }
-    match (read("tls.crt"), read("tls.key")) {
+    match (read("tls.crt")?, read("tls.key")?) {
         (Some(crt), Some(key)) => {
-            let identity = reqwest::Identity::from_pem(&[key, crt].concat()).map_err(|e| format!("audit export client certificate: {e}"))?;
+            let identity = reqwest::Identity::from_pem(&[key.as_slice(), b"\n", crt.as_slice()].concat()).map_err(|e| format!("audit export client certificate: {e}"))?;
             builder = builder.identity(identity);
         }
         (None, None) => {}
@@ -239,6 +251,39 @@ mod tests {
         let e = OtlpSender::new(&ExportTarget { endpoint: "https://127.0.0.1:9".into(), headers_dir: None, tls_dir: Some(tls.clone()) }).err().unwrap();
         assert!(e.contains("tls.crt and tls.key"), "{e}");
         std::fs::remove_dir_all(tls).unwrap();
+    }
+
+    fn pem_cert() -> (String, String) {
+        let c = rcgen::generate_simple_self_signed(vec!["localhost".to_string()]).unwrap();
+        (c.cert.pem(), c.key_pair.serialize_pem())
+    }
+
+    #[test]
+    fn tls_files_are_read_and_checked() {
+        let (a, _) = pem_cert();
+        let (b, _) = pem_cert();
+        let t = |dir: &PathBuf| OtlpSender::new(&ExportTarget { endpoint: "https://127.0.0.1:9/".into(), headers_dir: None, tls_dir: Some(dir.clone()) });
+        let bundle = temp_dir(&[("ca.crt", &format!("{a}{b}"))]);
+        assert_eq!(t(&bundle).unwrap().endpoint(), "https://127.0.0.1:9");
+        let (crt, key) = pem_cert();
+        let mtls = temp_dir(&[("ca.crt", &a), ("tls.crt", &crt), ("tls.key", &key)]);
+        assert!(t(&mtls).is_ok());
+        let bad = temp_dir(&[("ca.crt", "not pem")]);
+        assert!(t(&bad).err().unwrap().contains("ca.crt"));
+        let unreadable = temp_dir(&[]);
+        std::fs::create_dir(unreadable.join("ca.crt")).unwrap();
+        assert!(t(&unreadable).err().unwrap().contains("ca.crt"));
+        for d in [bundle, mtls, bad, unreadable] {
+            std::fs::remove_dir_all(d).unwrap();
+        }
+    }
+
+    #[test]
+    fn fixed_headers_cannot_come_from_the_secret() {
+        let dir = temp_dir(&[("Content-Type", "text/plain")]);
+        let e = OtlpSender::new(&ExportTarget { endpoint: "http://127.0.0.1:9".into(), headers_dir: Some(dir.clone()), tls_dir: None }).err().unwrap();
+        assert!(e.contains("sets this header itself"), "{e}");
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
