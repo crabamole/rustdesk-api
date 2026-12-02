@@ -57,6 +57,14 @@ Devices apply settings in the stock RustDesk order: `Override > Strategy > User 
 A value fixed by the device build in `override-settings` takes precedence over the policy. This
 does not change.
 
+Known limit: the policy is a batch update, not a lock. As in stock RustDesk, the device writes the
+pushed values into its stored options, the same place where its own settings go, and only when
+the policy changes in the console. A device's user can change a setting afterwards, until the
+next Save or Re-push. A setting that must hold against the device's user belongs in the device
+build's `override-settings`. Enforcing the policy on the device was considered (2026-12-02); on
+Linux and macOS it needs root to own the heartbeat and the policy, which changes how the client's
+processes work, so it is not done.
+
 - `enable-file-copy-paste` is removed from the allow-list. In stock RustDesk it is a viewer
   session setting, not a device permission: a device allows file copy and paste when clipboard and
   file transfer are on. A device that already stored a pushed value keeps it, as for any key that
