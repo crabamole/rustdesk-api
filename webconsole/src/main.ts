@@ -10,6 +10,7 @@ import { createApp } from 'vue'
 import App from '@/App.vue'
 import { createWebHistory, createRouter, RouteRecordRaw, NavigationGuardNext } from "vue-router"
 import { createPinia } from 'pinia'
+import { rememberRedirect } from '@/utilities/redirect';
 import { useUserStore } from '@/stores/sctgDeskStore';
 import '@/index.scss'
 import { applyStoredTheme } from '@/ui/theme'
@@ -79,6 +80,7 @@ const router = createRouter({
 router.beforeEach((to: RouteLocationNormalized, from: RouteLocationNormalized, next: NavigationGuardNext) => {
     const store = useUserStore();
     if (to.name !== 'login' && !store.user && !store.api_configuration) {
+        rememberRedirect(to.fullPath);
         next({ name: 'login' });
     } else if (store.user && !store.user.admin && to.name !== 'login' && to.name !== 'forbidden') {
         // The admin API refuses non-admins anyway; show why instead of pages that fail.

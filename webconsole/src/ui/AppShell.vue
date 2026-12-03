@@ -1,10 +1,12 @@
 <template>
   <div class="flex h-screen overflow-hidden bg-bg text-fg">
     <aside class="hidden md:block"><SideNav :version="version" /></aside>
-    <div v-if="drawer" class="fixed inset-0 z-40 md:hidden">
-      <div class="absolute inset-0 bg-black/60" @click="drawer = false" />
-      <aside class="absolute inset-y-0 left-0"><SideNav :version="version" @navigate="drawer = false" /></aside>
-    </div>
+    <TransitionRoot :show="drawer" as="template">
+      <HDialog as="div" class="relative z-40 md:hidden" @close="drawer = false">
+        <div class="fixed inset-0 bg-bg/70" aria-hidden="true" />
+        <DialogPanel class="fixed inset-y-0 left-0 outline-none" data-testid="nav-drawer"><SideNav :version="version" @navigate="drawer = false" /></DialogPanel>
+      </HDialog>
+    </TransitionRoot>
     <div class="flex min-w-0 flex-1 flex-col">
       <TopBar :title="title" :summary="summary" :name="user.name" :email="user.email" :avatar="user.avatar" @menu="drawer = true" @signout="signOut" />
       <main class="min-w-0 flex-1 overflow-auto p-3"><router-view /></main>
@@ -12,7 +14,8 @@
   </div>
 </template>
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { Dialog as HDialog, DialogPanel, TransitionRoot } from '@headlessui/vue';
 import { useRoute, useRouter } from 'vue-router';
 import SideNav from './SideNav.vue';
 import TopBar from './TopBar.vue';
@@ -28,14 +31,20 @@ const router = useRouter();
 const toast = useToast();
 const drawer = ref(false);
 const summary = providePageSummary();
-watch(() => route.name, () => { summary.value = ''; });
+const wide = window.matchMedia('(min-width: 768px)');
+const closeOnWide = (): void => { if (wide.matches) drawer.value = false; };
+onMounted(() => wide.addEventListener('change', closeOnWide));
+onUnmounted(() => wide.removeEventListener('change', closeOnWide));
+watch(() => route.name, () => { summary.value = ''; drawer.value = false; });
 const title = computed(() => navGroups.flatMap((g) => g.items).find((i) => i.route === route.name)?.name ?? '');
 const user = { name: store.user?.name ?? 'Unknown', email: store.user?.email ?? '', avatar: generateAvatar(store.user?.name) };
 const versions = useVersionsStore();
 const version = computed(() => versions.serverVersion ?? '');
 function signOut(): void {
-  new LoginApi(store.api_configuration).logout({ id: store.user.name, uuid: '' })
-    .then(() => { store.user = null; store.api_configuration = null; router.push({ name: 'login' }); })
-    .catch(() => toast.error('Sign out failed. Try again.'));
+  const api = new LoginApi(store.api_configuration);
+  const leave = (): void => { store.user = null; store.api_configuration = null; router.push({ name: 'login' }); };
+  api.logout({ id: store.user.name, uuid: '' })
+    .then(leave)
+    .catch(() => { leave(); toast.error('Signed out here. The server did not confirm the sign-out.'); });
 }
 </script>

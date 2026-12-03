@@ -30,6 +30,7 @@ This website use:
 import { $require, generateUUIDBase64Encoded } from '@/utilities/viteHelper.js'
 import { useUserStore } from '@/stores/sctgDeskStore';
 import { useRouter } from 'vue-router';
+import { takeRedirect } from '@/utilities/redirect';
 import { onMounted, ref } from 'vue';
 import { LoginApi, Configuration } from '@/api';
 import { useVersionsStore } from '@/stores/versionsStore';
@@ -127,7 +128,8 @@ function handleOidcResult(result: string) {
             };
             userStore.api_configuration = configuration;
             userStore.api_configuration.accessToken = response.data.access_token;
-            router.push({ name: 'devices' });
+            const target = takeRedirect();
+            if (target) router.replace(target); else router.replace({ name: 'devices' });
         } else {
             setLoginResult("OIDC login failed");
         }
