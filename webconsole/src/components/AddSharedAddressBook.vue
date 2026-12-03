@@ -7,26 +7,27 @@ This website use:
 - And many others
 -->
 <template>
-  <Modal @modalOk="addSharedAddressBook()" @modalCancel="closeModal()" okLabel="Add" title="Add shared address book">
-    <div>
-      <label for="name" class="block text-sm font-medium leading-6 text-gray-900">Shared address book name</label>
-      <div class="mt-2">
-        <input v-model="name" id="name" name="name" type="text" required
-          class="block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6" />
-      </div>
+  <Dialog open title="Add shared address book" @close="closeModal()">
+    <div class="flex flex-col gap-3">
+      <Field label="Shared address book name" for="name">
+        <Input v-model="name" id="name" name="name" type="text" required />
+      </Field>
+      <Field label="Note" for="note">
+        <Input v-model="note" id="note" name="note" type="text" required />
+      </Field>
     </div>
-    <div>
-      <label for="note" class="block text-sm font-medium leading-6 text-gray-900">Note</label>
-      <div class="mt-2">
-        <input v-model="note" id="note" name="note" type="text" required
-          class="block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6" />
-      </div>
-    </div>
-  </Modal>
+    <template #footer>
+      <Button @click="closeModal()">Cancel</Button>
+      <Button variant="primary" @click="addSharedAddressBook()">Add</Button>
+    </template>
+  </Dialog>
 </template>
 
 <script setup lang="ts">
-import Modal from '@/components/Modal.vue';
+import Button from '@/ui/Button.vue';
+import Dialog from '@/ui/Dialog.vue';
+import Field from '@/ui/Field.vue';
+import Input from '@/ui/Input.vue';
 import { ref } from 'vue';
 import { useUserStore } from '@/stores/sctgDeskStore';
 import { AddressBookApi,AbSharedAddRequest } from '@/api';
@@ -60,6 +61,3 @@ function addSharedAddressBook(): void {
   })
 }
 </script>
-
-<!-- Add "scoped" attribute to limit CSS to this component only -->
-<style scoped></style>

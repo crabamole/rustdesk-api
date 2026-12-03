@@ -7,18 +7,19 @@ This website use:
 - And many others
 -->
 <template>
-    <button
-        class="text-white h-10 bg-gray-800 hover:bg-gray-900 focus:outline-none focus:ring-4 focus:ring-gray-300 font-medium rounded-lg text-sm px-5 py-2.5 me-2 mb-2 dark:bg-gray-800 dark:hover:bg-gray-700 dark:focus:ring-gray-700 dark:border-gray-700"
-        @click="bModalAddSharedAb = !bModalAddSharedAb">Create a shared address book</button>
-    <AddressBook class="mb-4" name="Personal address book" :peers="ab_personal_peers" :isPersonal="true"
-        :ab="ab_personal_guid" />
-    <div v-for="sharedAddressBook in ab_shared_address_books" :key="sharedAddressBook.name">
-        <AddressBook class="mb-4" 
+    <div class="flex flex-col gap-3">
+        <Toolbar>
+            <template #actions>
+                <Button variant="primary" @click="bModalAddSharedAb = !bModalAddSharedAb">Create a shared address book</Button>
+            </template>
+        </Toolbar>
+        <AddressBook name="Personal address book" :peers="ab_personal_peers" :isPersonal="true"
+            :ab="ab_personal_guid" />
+        <AddressBook v-for="sharedAddressBook in ab_shared_address_books" :key="sharedAddressBook.name"
             :name="sharedAddressBook.name" :peers="sharedAddressBook.peers" :isPersonal="false"
             :ab="sharedAddressBook.guid"
             @need-refresh="need_refresh"/>
     </div>
-    <div class="h-24"></div>
     <AddSharedAddressBook v-if="bModalAddSharedAb" @shared_ab_added="shared_ab_added()"
         @add_sharedab_close="bModalAddSharedAb = false" />
 </template>
@@ -28,6 +29,9 @@ import { useUserStore } from '@/stores/sctgDeskStore';
 import { AbPeer, AddressBookApi } from '@/api';
 import AddressBook from '@/components/AddressBook.vue';
 import AddSharedAddressBook from '@/components/AddSharedAddressBook.vue';
+import Button from '@/ui/Button.vue';
+import Toolbar from '@/ui/Toolbar.vue';
+import { usePageSummary } from '@/ui/nav';
 
 type sharedAddressBooks = {
     guid: string;
@@ -38,6 +42,7 @@ type sharedAddressBooks = {
 const userStore = useUserStore();
 const configuration = userStore.api_configuration;
 
+const summary = usePageSummary();
 const bModalAddSharedAb = ref(false);
 
 const ab_personal_peers = ref<AbPeer[]>([]);
@@ -78,7 +83,6 @@ function getSharedAddressBooks() {
                 });
             });
             Promise.all(sharedAddressBookPromises).then(() => {
-                console.log("Shared address books fetched");
                 resolve(sharedAddressBooks);
             }).catch((error) => {
                 reject(error);
@@ -90,7 +94,6 @@ function getSharedAddressBooks() {
 }
 
 onMounted(() => {
-    console.log("Fetching address books...");
     refresh_address_books();
 });
 
@@ -119,13 +122,13 @@ function refresh_address_books() : void{
     });
     getSharedAddressBooks().then((_sharedAddressBooks) => {
         ab_shared_address_books.value = _sharedAddressBooks;
+        summary.value = `${_sharedAddressBooks.length + 1}`;
     }).catch((error) => {
         console.error(error);
     });
 }
 
 function need_refresh(event: Event) {
-    console.log("Need refresh");
     refresh_address_books();
 }
 </script>

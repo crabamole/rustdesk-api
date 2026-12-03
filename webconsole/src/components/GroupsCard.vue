@@ -7,130 +7,86 @@ This website use:
 - And many others
 -->
 <template>
-    <!-- ====== Table Section Start -->
-    <section class="bg-white dark:bg-dark">
-        <div class="container mx-auto">
-            <div class="flex flex-wrap -mx-4">
-                <div class="w-full px-4">
-                    <input v-model="list.q.value" type="search" placeholder="Search name"
-                    class="mb-3 block w-full max-w-sm rounded-md border border-gray-300 p-2 text-sm" />
-                    <div class="max-w-full overflow-x-auto">
-                        <table class="w-full table-auto">
-                            <thead class="bg-slate-400">
-                                <tr class="text-center bg-primary">
-                                    <th
-                                        class="w-1/6 min-w-[160px] border-l border-transparent py-4 px-3 text-lg font-medium text-white lg:py-7 lg:px-4">
-                                        Guid
-                                    </th>
-                                    <th
-                                        class="w-1/6 min-w-[160px] py-4 px-3 text-lg font-medium text-white lg:py-7 lg:px-4">
-                                        Name
-                                    </th>
-                                    <th
-                                        class="w-1/6 min-w-[160px] border-r border-transparent py-4 px-3 text-lg font-medium text-white lg:py-7 lg:px-4">
-                                        Note
-                                    </th>
-                                    <th>
-                                        <Menu as="div" class="relative inline-block text-left">
-                                            <div>
-                                                <MenuButton
-                                                    class="inline-flex w-full justify-center rounded-md bg-black/20 px-4 py-2 text-sm font-medium text-white hover:bg-black/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/75">
-                                                    Actions
-                                                </MenuButton>
-                                            </div>
-
-                                            <transition enter-active-class="transition duration-100 ease-out"
-                                                enter-from-class="transform scale-95 opacity-0"
-                                                enter-to-class="transform scale-100 opacity-100"
-                                                leave-active-class="transition duration-75 ease-in"
-                                                leave-from-class="transform scale-100 opacity-100"
-                                                leave-to-class="transform scale-95 opacity-0">
-                                                <MenuItems
-                                                    class="absolute right-0 mt-2 w-56 origin-top-right divide-y divide-gray-100 rounded-md bg-white shadow-lg ring-1 ring-black/5 focus:outline-none">
-                                                    <div class="px-1 py-1">
-                                                        <MenuItem v-slot="{ active }">
-                                                        <button @click="toggle_add_group" :class="[
-                                                            active ? 'bg-slate-400 text-white' : 'text-gray-900',
-                                                            'group flex w-full items-center rounded-md px-2 py-2 text-sm',
-                                                        ]">
-                                                            Add group
-                                                        </button>
-                                                        </MenuItem>
-                                                    </div>
-                                                </MenuItems>
-                                            </transition>
-                                        </Menu>
-                                    </th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr v-for="group in list.items.value" :key="group.guid">
-                                    <td
-                                        class="text-dark border-b border-l border-[#E8E8E8] bg-[#F3F6FF] dark:bg-dark-3 dark:border-dark dark:text-dark-7 py-5 px-2 text-center text-base font-medium">
-                                        <ClipboardButton>{{ group.guid }}</ClipboardButton>
-                                    </td>
-                                    <td
-                                        class="text-dark border-b border-[#E8E8E8] bg-white dark:border-dark dark:bg-dark-2 dark:text-dark-7 py-5 px-2 text-center text-base font-medium">
-                                        {{ group.name }}
-                                    </td>
-                                    <td
-                                        class="text-dark border-b border-[#E8E8E8] bg-white dark:bg-dark-3 dark:border-dark dark:text-dark-7 py-5 px-2 text-center text-base font-medium">
-                                        {{ group.note }}
-                                    </td>
-                                    <td
-                                        class="text-dark border-b border-r border-[#E8E8E8] bg-[#F3F6FF] dark:border-dark dark:bg-dark-2 dark:text-dark-7 py-5 px-2 text-center text-base font-medium">
-                                        <a @click="toggle_edit_group(group.guid)"
-                                            class="inline-block px-6 py-2.5 border rounded-md border-primary text-primary hover:bg-primary hover:text-white font-medium">
-                                            Edit
-                                        </a>
-                                        <a @click="delete_group(group.guid)"
-                                            class="ml-1 inline-block px-6 py-2.5 border rounded-md border-primary text-primary hover:bg-primary hover:text-white font-medium">
-                                            Delete
-                                        </a>
-                                    </td>
-                                </tr>
-                            </tbody>
-                        </table>
-                    </div>
-                    <ListPager :current="list.current.value" :total="list.total.value" :page-size="list.pageSize" @go="list.load" />
-                </div>
-            </div>
-        </div>
-    </section>
-    <!-- ====== Table Section End -->
+    <div class="flex flex-col gap-3">
+        <Toolbar>
+            <Input v-model="list.q.value" type="search" placeholder="Search name" class="w-full max-w-sm" />
+            <template #actions>
+                <Button variant="primary" @click="toggle_add_group">Add group</Button>
+            </template>
+        </Toolbar>
+        <DataTable :columns="columns" :rows="list.items.value" :row-key="(g: Group) => g.guid" :loading="loading"
+            :error="error" empty="No groups" testid="groups-table">
+            <template #cell-guid="{ row }"><CopyText :value="row.guid" class="whitespace-nowrap text-muted" /></template>
+            <template #cell-actions="{ row }">
+                <RowMenu :items="actions(row)" />
+            </template>
+        </DataTable>
+        <Pager :current="list.current.value" :total="list.total.value" :page-size="list.pageSize" @go="list.load" />
+    </div>
     <AddGroup v-if="bModalAddGroup" @add_group_close="toggle_add_group"
         @group_added="refresh_groups(); bModalAddGroup = false" />
     <EditGroup v-if="bModalEditGroup" @edit_group_close="toggle_edit_group"
         @group_updated="refresh_groups(); bModalEditGroup = false" :uuid="uuid" />
 </template>
 <script setup lang="ts">
-import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/vue'
-import { onMounted, ref } from 'vue';
-import { GroupApi } from '@/api';
+import { computed, onMounted, ref, watch } from 'vue';
+import { Group, GroupApi } from '@/api';
 import { listGroups } from '@/utilities/api';
 import { usePagedList } from '@/utilities/paged';
-import ListPager from './ListPager.vue';
 import AddGroup from './AddGroup.vue';
 import EditGroup from './EditGroup.vue';
-import ClipboardButton from './ClipboardButton.vue';
+import Button from '@/ui/Button.vue';
+import CopyText from '@/ui/CopyText.vue';
+import DataTable from '@/ui/DataTable.vue';
+import Input from '@/ui/Input.vue';
+import Pager from '@/ui/Pager.vue';
+import RowMenu, { type RowAction } from '@/ui/RowMenu.vue';
+import Toolbar from '@/ui/Toolbar.vue';
+import { useConfirm } from '@/ui/confirm';
+import { usePageSummary } from '@/ui/nav';
+import { createColumnHelper, tableFeatures, type Col } from '@/ui/table';
+import { useToast } from '@/ui/toast';
 import { useUserStore } from '@/stores/sctgDeskStore';
 const bModalAddGroup = ref(false);
 const bModalEditGroup = ref(false);
 const uuid = ref("");
+const toast = useToast();
+const confirm = useConfirm();
+const summary = usePageSummary();
 const list = usePagedList(listGroups);
+const loading = ref(true);
+const error = ref('');
 
+const h = createColumnHelper<typeof tableFeatures, Group>();
+const columns = computed<Col<Group>[]>(() => [
+    h.display({ id: 'guid', header: 'Guid' }),
+    h.accessor('name', { header: 'Name' }),
+    h.accessor('note', { header: 'Note' }),
+    h.display({ id: 'actions', header: '' }),
+]);
+
+watch([list.items, list.total], () => {
+    summary.value = `${list.total.value}`;
+});
 
 onMounted(() => {
-    list.load(1);
+    refresh_groups(1);
 });
+
+function actions(group: Group): RowAction[] {
+    return [
+        { label: 'Edit', onSelect: () => toggle_edit_group(group.guid) },
+        { label: 'Delete', danger: true, onSelect: () => delete_group(group.guid) },
+    ];
+}
 
 /**
  * Refreshes the groups by fetching the latest data from the API and updating the `groups` value.
  *
- * @return {Promise<void>} A promise that resolves when the groups are successfully refreshed.
+ * @return {void}
  */
-function refresh_groups(): void {
-    list.load();
+function refresh_groups(n?: number): void {
+    list.load(n).then(() => { error.value = ''; }).catch((e) => { error.value = `Groups not loaded: ${e?.response?.status ?? e}`; }).finally(() => { loading.value = false; });
 }
 
 /**
@@ -139,13 +95,13 @@ function refresh_groups(): void {
  * @param {string} groupGuid The GUID of the group to delete.
  * @return {void} This function does not return anything.
  */
-function delete_group(groupGuid: string): void {
-    if (confirm("Are you sure you want to delete this group?")) {
-        const groupApi = new GroupApi(useUserStore().api_configuration);
-        groupApi.groupDelete([], groupGuid).then(() => {
-            refresh_groups();
-        });
-    }
+async function delete_group(groupGuid: string): Promise<void> {
+    if (!(await confirm({ title: 'Delete group', body: 'Are you sure you want to delete this group?', ok: 'Delete', danger: true }))) return;
+    const groupApi = new GroupApi(useUserStore().api_configuration);
+    groupApi.groupDelete([], groupGuid).then(() => {
+        toast.ok('Group deleted.');
+        refresh_groups();
+    });
 }
 /**
  * Toggles the value of `bModalAddGroup` to show or hide the AddGroup component.
@@ -162,7 +118,7 @@ function toggle_add_group(): void {
  * @return {void} This function does not return anything.
  */
 function toggle_edit_group(groupGuid: string): void {
-        uuid.value = groupGuid;
-        bModalEditGroup.value = !bModalEditGroup.value;
+    uuid.value = groupGuid;
+    bModalEditGroup.value = !bModalEditGroup.value;
 }
 </script>

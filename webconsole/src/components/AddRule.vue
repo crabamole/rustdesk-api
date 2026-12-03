@@ -7,28 +7,38 @@ This website use:
 - And many others
 -->
 <template>
-    <Modal @modal-ok="addRule()" @modal-cancel="cancel" :title="`Add rule for ${props.ab}`">
-        <label for="selectedUser" class="block text-sm font-medium text-gray-700">User</label>
-        <SearchSelect id="selectedUser" v-model="selectedUser" null-label="Null" :search="searchUsers" />
-        <label for="selectedGroup" class="block text-sm font-medium text-gray-700">Group</label>
-        <SearchSelect id="selectedGroup" v-model="selectedGroup" null-label="Null" :search="searchGroups" />
-        <label for="selectedRights" class="block text-sm font-medium text-gray-700">Rights</label>
-        <select if="selectedRights" v-model="selectedRights" class="w-full p-2 border border-gray-300 rounded-md">
-            <option v-for="right in rights" :key="right.value" :value="right.value">{{ right.name }}</option>
-        </select>
-        <span class="text-red-800" v-if="berrorSpanVisible" ref="errorSpan">User must be null for a group rule, group must be null for a user
-            rule</span>
-    </Modal>
+    <Dialog open :title="`Add rule for ${props.ab}`" @close="cancel()">
+        <div class="flex flex-col gap-3">
+            <Field label="User" for="selectedUser">
+                <SearchSelect id="selectedUser" v-model="selectedUser" null-label="Null" :search="searchUsers" />
+            </Field>
+            <Field label="Group" for="selectedGroup">
+                <SearchSelect id="selectedGroup" v-model="selectedGroup" null-label="Null" :search="searchGroups" />
+            </Field>
+            <Field label="Rights" for="selectedRights"
+                :error="berrorSpanVisible ? 'User must be null for a group rule, group must be null for a user rule' : undefined">
+                <Select id="selectedRights" v-model="selectedRights" class="w-full">
+                    <option v-for="right in rights" :key="right.value" :value="right.value">{{ right.name }}</option>
+                </Select>
+            </Field>
+        </div>
+        <template #footer>
+            <Button @click="cancel()">Cancel</Button>
+            <Button variant="primary" @click="addRule()">OK</Button>
+        </template>
+    </Dialog>
 </template>
 <script setup lang="ts">
 import { ref } from 'vue';
-import Modal from './Modal.vue';
 import { useUserStore } from '@/stores/sctgDeskStore';
 import { listGroups, listUsers, type Option } from '@/utilities/api';
 import { AddressBookApi, AbRuleAddRequest } from '@/api';
 import SearchSelect from './SearchSelect.vue';
+import Button from '@/ui/Button.vue';
+import Dialog from '@/ui/Dialog.vue';
+import Field from '@/ui/Field.vue';
+import Select from '@/ui/Select.vue';
 
-const errorSpan = ref<HTMLSpanElement | null>(null);
 const berrorSpanVisible = ref(false);
 const props = defineProps<{
     ab: string,
