@@ -2,59 +2,61 @@
 Machines whose RustDesk client logged in but never registered: they can connect out, not be controlled.
 -->
 <template>
-  <section id="viewers" class="bg-white dark:bg-dark">
-    <div class="container mx-auto">
-      <p class="mt-1 mb-4 text-sm text-gray-500">
-        Machines that signed in to connect to devices but cannot be controlled themselves.
-      </p>
-      <div class="max-w-full overflow-x-auto">
-        <table class="w-full table-auto">
-          <thead>
-            <tr class="text-center bg-slate-500">
-              <th v-for="h in ['Hostname', 'Id', 'Os', 'User', 'Login address', 'Last seen']" :key="h"
-                class="py-3 px-3 text-base font-medium text-white">{{ h }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="v in viewers" :key="v.id + v.last_login" class="text-center text-base">
-              <td class="border-b border-[#E8E8E8] py-3 px-2">{{ v.hostname }}</td>
-              <td class="border-b border-[#E8E8E8] py-3 px-2">{{ v.id }}</td>
-              <td class="border-b border-[#E8E8E8] py-3 px-2">{{ v.os }}</td>
-              <td class="border-b border-[#E8E8E8] py-3 px-2">{{ v.user }}</td>
-              <td class="border-b border-[#E8E8E8] py-3 px-2">{{ v.login_ip }}</td>
-              <td class="border-b border-[#E8E8E8] py-3 px-2">{{ formatTime(v.last_seen) }}</td>
-            </tr>
-            <tr v-if="viewers.length === 0">
-              <td colspan="6" class="py-3 px-2 text-center text-gray-500">No viewers</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <ListPager :current="current" :total="total" :page-size="PAGE_SIZE" @go="load" />
-    </div>
+  <section id="viewers" class="flex flex-col gap-3">
+    <p class="text-xs text-muted">
+      Machines that signed in to connect to devices but cannot be controlled themselves.
+    </p>
+    <DataTable :columns="columns" :rows="viewers" :row-key="(v: ViewerDevice) => v.id + v.last_login" :loading="loading" :error="error"
+      empty="No viewers" testid="viewers-table">
+      <template #cell-hostname="{ row }">{{ row.hostname }}</template>
+      <template #cell-id="{ row }"><span class="font-mono">{{ row.id }}</span></template>
+      <template #cell-os="{ row }">{{ row.os }}</template>
+      <template #cell-user="{ row }">{{ row.user }}</template>
+      <template #cell-login="{ row }"><span class="font-mono">{{ row.login_ip }}</span></template>
+      <template #cell-seen="{ row }">{{ formatTime(row.last_seen) }}</template>
+    </DataTable>
+    <Pager :current="current" :total="total" :page-size="PAGE_SIZE" @go="load" />
   </section>
 </template>
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import { PeerApi, ViewerDevice } from '@/api';
 import { useUserStore } from '@/stores/sctgDeskStore';
+import DataTable from '@/ui/DataTable.vue';
+import Pager from '@/ui/Pager.vue';
+import { usePageSummary } from '@/ui/nav';
+import { createColumnHelper, tableFeatures, type Col } from '@/ui/table';
 import { formatTime } from '@/utilities/audit';
-import ListPager from './ListPager.vue';
 
 const PAGE_SIZE = 20;
 const userStore = useUserStore();
+const summary = usePageSummary();
 const viewers = ref([] as ViewerDevice[]);
 const total = ref(0);
 const current = ref(1);
+const loading = ref(true);
+const error = ref('');
+
+const h = createColumnHelper<typeof tableFeatures, ViewerDevice>();
+const columns: Col<ViewerDevice>[] = [
+  h.display({ id: 'hostname', header: 'Hostname' }),
+  h.display({ id: 'id', header: 'ID' }),
+  h.display({ id: 'os', header: 'OS' }),
+  h.display({ id: 'user', header: 'User' }),
+  h.display({ id: 'login', header: 'Login address' }),
+  h.display({ id: 'seen', header: 'Last seen' }),
+];
 
 function load(page: number) {
   new PeerApi(userStore.api_configuration).viewers(page, PAGE_SIZE).then((response) => {
     viewers.value = response.data.data;
     total.value = response.data.total;
     current.value = page;
-  }).catch((error) => {
-    console.error(error);
-  });
+    summary.value = `${total.value}`;
+    error.value = '';
+  }).catch((e) => {
+    error.value = `Viewers not loaded: ${e?.response?.status ?? e}`;
+  }).finally(() => { loading.value = false; });
 }
 
 onMounted(() => load(1));

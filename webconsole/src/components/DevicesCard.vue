@@ -7,105 +7,83 @@ This website use:
 - And many others
 -->
 <template>
-        <!-- ====== Table Section Start -->
-        <section class="bg-white dark:bg-dark">
-          <div class="container mx-auto">
-            <div class="flex flex-wrap -mx-4">
-              <div class="w-full px-4">
-                <input v-model="list.q.value" type="search" placeholder="Search ID or hostname"
-                  class="mb-3 block w-full max-w-sm rounded-md border border-gray-300 p-2 text-sm" />
-                <select v-if="webhook.device_admission" v-model="filter" data-testid="device-admission-filter"
-                  class="mb-3 block w-full max-w-sm rounded-md border border-gray-300 p-2 text-sm">
-                  <option :value="undefined">All devices</option>
-                  <option :value="0">Pending</option>
-                  <option :value="2">Rejected</option>
-                </select>
-                <p v-if="webhook.enabled" data-testid="admission-webhook" class="mb-3 text-sm">
-                  Admission webhook: {{ webhook.url }} · public key
-                  <ClipboardButton><code data-testid="admission-webhook-key">{{ webhook.public_key }}</code></ClipboardButton>
-                </p>
-                <div class="max-w-full overflow-x-auto lg:overflow-visible">
-                  <table class="w-full table-auto text-sm">
-                    <thead>
-                      <tr class="border-b border-slate-200 bg-slate-100 text-left dark:border-dark-3 dark:bg-dark-2">
-                        <th class="px-3 py-2 font-semibold">ID</th>
-                        <th class="px-3 py-2 font-semibold">Hostname</th>
-                        <th class="px-3 py-2 font-semibold">Status</th>
-                        <th v-if="webhook.device_admission" class="px-3 py-2 font-semibold">Admission</th>
-                        <th class="px-3 py-2 font-semibold">Desktop user</th>
-                        <th class="px-3 py-2 font-semibold">OS</th>
-                        <th class="px-3 py-2 font-semibold">IP</th>
-                        <th></th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr v-for="peer in list.items.value" :key="peer.guid" class="border-b border-slate-200 dark:border-dark-3">
-                        <td class="whitespace-nowrap px-3 py-2"><ClipboardButton>{{ peer.id }}</ClipboardButton></td>
-                        <td class="px-3 py-2">{{ peer.info.hostname }}</td>
-                        <td class="whitespace-nowrap px-3 py-2">
-                          <span :class="['rounded-full px-2 py-0.5 text-xs', online(peer) ? 'bg-green-100 text-green-800' : 'bg-slate-100 text-slate-600']">
-                            {{ online(peer) ? 'Online' : peer.status === 1 ? 'Offline' : 'Disabled' }}
-                          </span>
-                          <div v-if="!online(peer) && peer.last_online" class="text-xs text-slate-500">Last seen {{ shortTime(peer.last_online) }}</div>
-                        </td>
-                        <td v-if="webhook.device_admission" data-testid="device-admission" class="px-3 py-2">
-                          <span :class="['rounded-full px-2 py-0.5 text-xs', admissionClass[peer.admission]]">{{ peer.admission }}</span>
-                          <div v-if="peer.admission_webhook_result" data-testid="device-webhook-result" class="max-w-200-px truncate text-xs text-slate-500" :title="peer.admission_webhook_result">
-                            Webhook: {{ peer.admission_webhook_result }}<template v-if="peer.admission_webhook_at">, {{ shortTime(peer.admission_webhook_at) }}</template>
-                          </div>
-                        </td>
-                        <td class="px-3 py-2">{{ peer.info.username }}</td>
-                        <td class="px-3 py-2">{{ peer.info.os }}</td>
-                        <td class="whitespace-nowrap px-3 py-2">{{ peer.info.ip }}</td>
-                        <td class="relative whitespace-nowrap px-3 py-2 text-right">
-                          <button @click.stop="menu = menu === peer.guid ? '' : peer.guid" data-testid="device-actions"
-                            class="rounded-md border border-slate-300 px-3 py-1 hover:bg-slate-100 dark:hover:bg-dark-3">Actions ▾</button>
-                          <div v-if="menu === peer.guid" @click="menu = ''"
-                            class="absolute right-3 z-10 mt-1 w-44 rounded-lg border border-slate-300 bg-white py-1 text-left shadow-lg dark:bg-dark-2">
-                            <template v-if="webhook.device_admission">
-                            <button v-for="a in admissions.filter((x) => x.state !== peer.admission)" :key="a.state" @click="admit(peer.id, a.state)" :data-testid="a.testid"
-                              class="block w-full px-4 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-dark-3">{{ a.label }}</button>
-                            <button v-if="webhook.enabled && peer.admission === Admission.Pending" @click="askWebhook(peer.id)" data-testid="device-ask-webhook"
-                              class="block w-full px-4 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-dark-3">Ask webhook</button>
-                            <hr class="my-1 border-slate-200" />
-                            </template>
-                            <button @click="resetKey(peer.id)" data-testid="device-reset-key"
-                              class="block w-full px-4 py-1.5 text-left text-red-700 hover:bg-slate-100 dark:hover:bg-dark-3">Reset key…</button>
-                          </div>
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-                <ListPager :current="list.current.value" :total="list.total.value" :page-size="list.pageSize" @go="list.load" />
-              </div>
-            </div>
-          </div>
-        </section>
-        <!-- ====== Table Section End -->
+  <div class="flex flex-col gap-3">
+    <Toolbar>
+      <Input v-model="list.q.value" type="search" placeholder="Search ID or hostname" class="w-full max-w-sm" />
+      <Select v-if="webhook.device_admission" v-model="filter" data-testid="device-admission-filter">
+        <option :value="undefined">All devices</option>
+        <option :value="0">Pending</option>
+        <option :value="2">Rejected</option>
+      </Select>
+    </Toolbar>
+    <p v-if="webhook.enabled" data-testid="admission-webhook" class="text-xs text-muted">
+      Admission webhook: {{ webhook.url }} · public key
+      <CopyText :value="webhook.public_key"><code data-testid="admission-webhook-key">{{ webhook.public_key }}</code></CopyText>
+    </p>
+    <DataTable :columns="columns" :rows="list.items.value" :row-key="(p: Peer) => p.guid" :loading="loading" :error="error"
+      empty="No devices" testid="devices-table">
+      <template #cell-device="{ row }">
+        <div class="font-semibold">{{ row.info.hostname }}</div>
+        <CopyText :value="row.id" />
+      </template>
+      <template #cell-status="{ row }">
+        <span class="inline-flex items-center gap-1.5">
+          <StatusDot :tone="online(row) ? 'ok' : 'idle'" />
+          {{ online(row) ? 'Online' : row.status === 1 ? 'Offline' : 'Disabled' }}
+        </span>
+        <div v-if="!online(row) && row.last_online" class="whitespace-nowrap text-muted">Last seen {{ shortTime(row.last_online) }}</div>
+      </template>
+      <template #cell-admission="{ row }">
+        <Badge :tone="admissionTone[row.admission]" data-testid="device-admission">{{ row.admission }}</Badge>
+        <div v-if="row.admission_webhook_result" data-testid="device-webhook-result" class="max-w-52 truncate text-muted"
+          :title="webhookLine(row)">{{ webhookLine(row) }}</div>
+      </template>
+      <template #cell-user="{ row }">{{ row.info.username }}</template>
+      <template #cell-os="{ row }">{{ row.info.os }}</template>
+      <template #cell-ip="{ row }"><span class="font-mono">{{ row.info.ip }}</span></template>
+      <template #cell-actions="{ row }">
+        <RowMenu :items="actions(row)" testid="device-actions" />
+      </template>
+    </DataTable>
+    <Pager :current="list.current.value" :total="list.total.value" :page-size="list.pageSize" @go="list.load" />
+  </div>
 </template>
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watch } from 'vue';
-import ClipboardButton from './ClipboardButton.vue';
-import ListPager from './ListPager.vue';
+import { computed, onMounted, ref, watch } from 'vue';
+import Badge from '@/ui/Badge.vue';
+import CopyText from '@/ui/CopyText.vue';
+import DataTable from '@/ui/DataTable.vue';
+import Input from '@/ui/Input.vue';
+import Pager from '@/ui/Pager.vue';
+import RowMenu, { type RowAction } from '@/ui/RowMenu.vue';
+import Select from '@/ui/Select.vue';
+import StatusDot from '@/ui/StatusDot.vue';
+import Toolbar from '@/ui/Toolbar.vue';
+import { useConfirm } from '@/ui/confirm';
+import { usePageSummary } from '@/ui/nav';
+import { createColumnHelper, tableFeatures, type Col } from '@/ui/table';
+import { useToast } from '@/ui/toast';
 import { askAdmissionWebhook, getAdmissionWebhook, listPeers, resetPeerKey, setPeerAdmission } from '@/utilities/api';
 import { usePagedList } from '@/utilities/paged';
-import { Admission, AdmissionWebhookInfo } from '@/api';
+import { Admission, AdmissionWebhookInfo, Peer } from '@/api';
 
+const toast = useToast();
+const confirm = useConfirm();
+const summary = usePageSummary();
 const filter = ref<number | undefined>(undefined);
 const list = usePagedList((current, pageSize, q) => listPeers(current, pageSize, q, filter.value));
+const loading = ref(true);
+const error = ref('');
 const admissions = [
     { state: Admission.Admitted, label: 'Admit', testid: 'device-admit' },
     { state: Admission.Rejected, label: 'Reject', testid: 'device-reject' },
     { state: Admission.Pending, label: 'Move to pending', testid: 'device-pending' },
 ];
-const admissionClass: Record<string, string> = {
-    [Admission.Admitted]: 'bg-blue-100 text-blue-800',
-    [Admission.Pending]: 'bg-amber-100 text-amber-800',
-    [Admission.Rejected]: 'bg-red-100 text-red-800',
+const admissionTone: Record<string, 'ok' | 'warn' | 'danger'> = {
+    [Admission.Admitted]: 'ok',
+    [Admission.Pending]: 'warn',
+    [Admission.Rejected]: 'danger',
 };
-const menu = ref('');
-const closeMenu = () => (menu.value = '');
 
 // Postgres text timestamps: "2026-11-22 08:50:12.707502+00".
 function toTime(value: string): number {
@@ -125,36 +103,73 @@ function shortTime(value: string): string {
 
 const webhook = ref<AdmissionWebhookInfo>({ device_admission: false, enabled: false, url: '', public_key: '' });
 
-watch(filter, () => list.load(1));
+const h = createColumnHelper<typeof tableFeatures, Peer>();
+const columns = computed<Col<Peer>[]>(() => [
+    h.display({ id: 'device', header: 'Device' }),
+    h.display({ id: 'status', header: 'Status' }),
+    ...(webhook.value.device_admission ? [h.display({ id: 'admission', header: 'Admission' })] : []),
+    h.display({ id: 'user', header: 'Desktop user' }),
+    h.display({ id: 'os', header: 'OS' }),
+    h.display({ id: 'ip', header: 'IP' }),
+    h.display({ id: 'actions', header: '' }),
+]);
 
-function admit(id: string, admission: Admission): void {
-    if (admission === Admission.Rejected && !window.confirm(`Reject device ${id}? Nobody can connect to it.`)) return;
+watch(filter, () => reload(1));
+
+watch([list.items, list.total], () => {
+    const online_ = list.items.value.filter(online).length;
+    const pending = list.items.value.filter((p) => p.admission === Admission.Pending).length;
+    summary.value = webhook.value.device_admission
+        ? `${list.total.value} devices · ${online_} online · ${pending} pending`
+        : `${list.total.value} devices · ${online_} online`;
+});
+
+function reload(n?: number): Promise<void> {
+    return list.load(n).then(() => { error.value = ''; }).catch((e) => { error.value = `Devices not loaded: ${e?.response?.status ?? e}`; }).finally(() => { loading.value = false; });
+}
+
+function webhookLine(peer: Peer): string {
+    return `Webhook: ${peer.admission_webhook_result}${peer.admission_webhook_at ? `, ${shortTime(peer.admission_webhook_at)}` : ''}`;
+}
+
+function actions(peer: Peer): RowAction[] {
+    const admission = webhook.value.device_admission;
+    return [
+        ...admissions.map((a): RowAction => ({
+            label: a.label, testid: a.testid, onSelect: () => admit(peer.id, a.state),
+            hidden: !admission || a.state === peer.admission,
+        })),
+        { label: 'Ask webhook', testid: 'device-ask-webhook', onSelect: () => askWebhook(peer.id),
+            hidden: !admission || !webhook.value.enabled || peer.admission !== Admission.Pending },
+        { label: 'Reset key…', testid: 'device-reset-key', danger: true, onSelect: () => resetKey(peer.id) },
+    ];
+}
+
+async function admit(id: string, admission: Admission): Promise<void> {
+    if (admission === Admission.Rejected && !(await confirm({ title: 'Reject device', body: `Reject device ${id}? Nobody can connect to it.`, ok: 'Reject', danger: true }))) return;
     setPeerAdmission(id, admission)
-        .then(() => list.load())
-        .catch((error) => window.alert(`Admission of ${id} not changed: ${error?.response?.status ?? error}`));
+        .then(() => reload())
+        .catch((e) => toast.error(`Admission of ${id} not changed: ${e?.response?.status ?? e}`));
 }
 
 function askWebhook(id: string): void {
     askAdmissionWebhook(id)
         .then((result) => {
-            window.alert(`Webhook for ${id}: ${result}`);
-            return list.load(list.current.value);
+            toast.ok(`Webhook for ${id}: ${result}`);
+            return reload(list.current.value);
         })
-        .catch((error) => window.alert(`Webhook for ${id} not asked: ${error?.response?.status ?? error}`));
+        .catch((e) => toast.error(`Webhook for ${id} not asked: ${e?.response?.status ?? e}`));
 }
 
-function resetKey(id: string): void {
-    if (!window.confirm(`Reset the key of device ${id}? Its next registration sets a new key. Do this only while the device is set up again.`)) return;
+async function resetKey(id: string): Promise<void> {
+    if (!(await confirm({ title: 'Reset key', body: `Reset the key of device ${id}? Its next registration sets a new key. Do this only while the device is set up again.`, ok: 'Reset key', danger: true }))) return;
     resetPeerKey(id)
-        .then(() => window.alert(`Key of ${id} reset.`))
-        .catch((error) => window.alert(`Key of ${id} not reset: ${error?.response?.status ?? error}`));
+        .then(() => toast.ok(`Key of ${id} reset.`))
+        .catch((e) => toast.error(`Key of ${id} not reset: ${e?.response?.status ?? e}`));
 }
 
 onMounted(() => {
-    document.addEventListener('click', closeMenu);
-    list.load(1);
+    reload(1);
     getAdmissionWebhook().then((info) => (webhook.value = info)).catch(() => undefined);
 });
-
-onUnmounted(() => document.removeEventListener('click', closeMenu));
 </script>
