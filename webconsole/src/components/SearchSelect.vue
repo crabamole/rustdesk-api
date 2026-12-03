@@ -4,8 +4,8 @@ A select whose options come from a server search, for lists too long to load who
 <template>
   <div>
     <input v-model="q" type="search" placeholder="Search"
-      class="mb-1 block w-full rounded-md border border-gray-300 p-2 text-sm" />
-    <select :id="id" :value="modelValue" class="w-full p-2 border border-gray-300 rounded-md"
+      class="mb-1 block w-full h-7 rounded border border-line bg-bg px-2 text-[13px] text-fg placeholder:text-muted" />
+    <select :id="id" :value="modelValue" class="h-7 w-full rounded border border-line bg-bg py-0 pl-2 pr-7 text-[13px] text-fg"
       @change="emit('update:modelValue', ($event.target as HTMLSelectElement).value)">
       <option v-if="nullLabel !== undefined" value="">{{ nullLabel }}</option>
       <option v-for="o in shown" :key="o.value" :value="o.value">{{ o.label }}</option>

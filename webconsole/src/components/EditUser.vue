@@ -7,42 +7,27 @@ This website use:
 - And many others
 -->
 <template>
-    <Modal @modalOk="updateUser()" @modalCancel="closeModal()" okLabel="Save" title="Edit user">
-        <div>
-            <label for="name" class="block text-sm font-medium leading-6 text-gray-900">Username</label>
-            <div class="mt-2">
-                <input v-model="name" id="name" name="name" type="text" required readonly
-                    class="block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6" />
-            </div>
-        </div>
-        <div>
-            <label for="email" class="block text-sm font-medium leading-6 text-gray-900">Email</label>
-            <div class="mt-2">
-                <input v-model="email" id="email" name="email" type="text" required
-                    class="block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6" />
-            </div>
-        </div>
-        <div>
-            <label for="note" class="block text-sm font-medium leading-6 text-gray-900">Note</label>
-            <div class="mt-2">
-                <input v-model="note" id="note" name="note" type="text"
-                    class="block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6" />
-            </div>
-        </div>
-        <div>
-            <label for="is_admin" class="block text-sm font-medium leading-6 text-gray-900">Administrator</label>
-            <div class="mt-2">
-                <input v-model="is_admin" id="is_admin" name="is_admon" type="checkbox" required
-                    class="block rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6" />
-            </div>
-        </div>
-        <div>
-            <label for="grp" class="block text-sm font-medium leading-6 text-gray-900">Group</label>
-            <div class="mt-2">
+    <Dialog open title="Edit user" @close="closeModal()">
+        <div class="flex flex-col gap-3">
+            <Field label="Username" for="name">
+                <Input v-model="name" id="name" name="name" type="text" required readonly />
+            </Field>
+            <Field label="Email" for="email">
+                <Input v-model="email" id="email" name="email" type="text" required />
+            </Field>
+            <Field label="Note" for="note">
+                <Input v-model="note" id="note" name="note" type="text" />
+            </Field>
+            <Switch v-model="is_admin" id="is_admin" label="Administrator" />
+            <Field label="Group" for="grp">
                 <SearchSelect v-model="grp" id="grp" :search="searchGroupNames" />
-            </div>
+            </Field>
         </div>
-    </Modal>
+        <template #footer>
+            <Button @click="closeModal()">Cancel</Button>
+            <Button variant="primary" @click="updateUser()">Save</Button>
+        </template>
+    </Dialog>
 </template>
 <script setup lang="ts">
 import { onMounted } from 'vue';
@@ -50,10 +35,16 @@ import { ref } from 'vue';
 import { UpdateUserRequest, UserApi, UserListResponse } from '@/api';
 import { searchGroupNames } from '@/utilities/api';
 import SearchSelect from './SearchSelect.vue';
-import Modal from '@/components/Modal.vue';
+import Button from '@/ui/Button.vue';
+import Dialog from '@/ui/Dialog.vue';
+import Field from '@/ui/Field.vue';
+import Input from '@/ui/Input.vue';
+import Switch from '@/ui/Switch.vue';
+import { useToast } from '@/ui/toast';
 import { useUserStore } from '@/stores/sctgDeskStore';
 
 const userStore = useUserStore();
+const toast = useToast();
 const name = ref("");
 const email = ref("");
 const note = ref("");
@@ -81,7 +72,6 @@ const props = withDefaults(defineProps<{
 
 onMounted(() => {
     getUser(props.username).then((data) => {
-        console.log(data);
         if (data.length > 0) {
             name.value = data[0].name;
             email.value = data[0].email;
@@ -110,11 +100,10 @@ function updateUser(): void {
     const userApi = new UserApi(userStore.api_configuration);
     userApi.userUpdate(user_request).then((response) => {
         if (response.status == 200 && response.data.msg == "success" && response.data.total > 0) {
-            console.log("User update successfully");
             closeModal();
         }
         else {
-            alert("Failed to update user");
+            toast.error("Failed to update user");
         }
     });
 }
@@ -125,7 +114,6 @@ function updateUser(): void {
  * @return {Promise<UserListResponse[]>} A promise that resolves to the list of users.
  */
 function getUser(username: string): Promise<UserListResponse[]> {
-    console.log(`getUser: ${username}`);
     const userApi = new UserApi(userStore.api_configuration);
     return new Promise<UserListResponse[]>((resolve, reject) => {
         userApi.users(1, 1, undefined, username).then((response) => {

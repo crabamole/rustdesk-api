@@ -7,38 +7,32 @@ This website use:
 - And many others
 -->
 <template>
-    <Modal @modalOk="addUser()" @modalCancel="closeModal()" okLabel="Add" title="Add user">
-        <div>
-            <label for="name" class="block text-sm font-medium leading-6 text-gray-900">Username</label>
-            <div class="mt-2">
-                <input v-model="name" id="name" name="name" type="text" required
-                    class="block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6" />
-            </div>
-        </div>
-        <div>
-            <label for="email" class="block text-sm font-medium leading-6 text-gray-900">Email</label>
-            <div class="mt-2">
-                <input v-model="email" id="email" name="email" type="text" required
-                    class="block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6" />
-            </div>
-        </div>
-        <div>
-            <label for="is_admin" class="block text-sm font-medium leading-6 text-gray-900">Administrator</label>
-            <div class="mt-2">
-                <input v-model="is_admin" id="is_admin" name="is_admon" type="checkbox" required
-                    class="block rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6" />
-            </div>
-        </div>
-        <div>
-            <label for="grp" class="block text-sm font-medium leading-6 text-gray-900">Group</label>
-            <div class="mt-2">
+    <Dialog open title="Add user" @close="closeModal()">
+        <div class="flex flex-col gap-3">
+            <Field label="Username" for="name">
+                <Input v-model="name" id="name" name="name" type="text" required />
+            </Field>
+            <Field label="Email" for="email">
+                <Input v-model="email" id="email" name="email" type="text" required />
+            </Field>
+            <Switch v-model="is_admin" id="is_admin" label="Administrator" />
+            <Field label="Group" for="grp">
                 <SearchSelect v-model="grp" id="grp" :search="searchGroupNames" />
-            </div>
+            </Field>
         </div>
-    </Modal>
+        <template #footer>
+            <Button @click="closeModal()">Cancel</Button>
+            <Button variant="primary" @click="addUser()">Add</Button>
+        </template>
+    </Dialog>
 </template>
 <script setup lang="ts">
-import Modal from '@/components/Modal.vue';
+import Button from '@/ui/Button.vue';
+import Dialog from '@/ui/Dialog.vue';
+import Field from '@/ui/Field.vue';
+import Input from '@/ui/Input.vue';
+import Switch from '@/ui/Switch.vue';
+import { useToast } from '@/ui/toast';
 import { onMounted } from 'vue';
 import { ref } from 'vue';
 import { AddUserRequest, UserApi } from '@/api';
@@ -47,6 +41,7 @@ import SearchSelect from './SearchSelect.vue';
 import { useUserStore } from '@/stores/sctgDeskStore';
 
 const userStore = useUserStore();
+const toast = useToast();
 const name = ref("");
 const email = ref("");
 const is_admin = ref(false);
@@ -63,13 +58,12 @@ onMounted(() => {
 /**
  * Adds a new user to the system.
  *
- * @return {void} This function does not return anything. It displays an alert if the user does not fill in all fields,
- * If the user is successfully added, it logs a message to the console
- * and closes the modal. Otherwise, it displays an alert indicating that the user failed to be added.
+ * @return {void} This function does not return anything. It shows an error if the user does not fill in all fields,
+ * If the user is successfully added, it closes the dialog. Otherwise, it shows an error indicating that the user failed to be added.
  */
 function addUser(): void {
     if (name.value == "" || email.value == "") {
-        alert("Please fill all fields");
+        toast.error("Fill in every field.");
         return;
     }
     // Add user
@@ -82,11 +76,10 @@ function addUser(): void {
     const userApi = new UserApi(userStore.api_configuration);
     userApi.userAdd(user_request).then((response) => {
         if (response.status == 200 && response.data.msg == "success") {
-            console.log("User added successfully");
             closeModal();
         }
         else {
-            alert("Failed to add user");
+            toast.error("Failed to add user");
         }
     });
 }
