@@ -127,7 +127,7 @@ function handleOidcResult(result: string) {
             };
             userStore.api_configuration = configuration;
             userStore.api_configuration.accessToken = response.data.access_token;
-            router.push({ name: 'index' });
+            router.push({ name: 'devices' });
         } else {
             setLoginResult("OIDC login failed");
         }

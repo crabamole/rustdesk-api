@@ -10,7 +10,6 @@ import { createApp } from 'vue'
 import App from '@/App.vue'
 import { createWebHistory, createRouter, RouteRecordRaw, NavigationGuardNext } from "vue-router"
 import { createPinia } from 'pinia'
-import { addJsonLD } from "./config/StructuredLDJson"
 import { useUserStore } from '@/stores/sctgDeskStore';
 import '@/index.scss'
 import { applyStoredTheme } from '@/ui/theme'
@@ -22,11 +21,6 @@ import { useVersionsStore } from '@/stores/versionsStore';
  */
 const routes = [
     {
-        path: "/ui/index",
-        component: () => import("@/views/IndexPage.vue"),
-        name: 'index',
-    },
-    {
         path: "/ui/login",
         component: () => import("@/views/LoginPage.vue"),
         name: 'login',
@@ -35,6 +29,23 @@ const routes = [
         path: "/ui/forbidden",
         component: () => import("@/views/ForbiddenPage.vue"),
         name: 'forbidden',
+    },
+    {
+        path: '/ui',
+        component: () => import('@/ui/AppShell.vue'),
+        children: [
+            { path: 'dashboard', name: 'dashboard', component: () => import('@/views/pages/DashboardPage.vue') },
+            { path: 'devices', name: 'devices', component: () => import('@/views/pages/DevicesPage.vue') },
+            { path: 'viewers', name: 'viewers', component: () => import('@/views/pages/ViewersPage.vue') },
+            { path: 'audit', name: 'audit', component: () => import('@/views/pages/AuditPage.vue') },
+            { path: 'users', name: 'users', component: () => import('@/views/pages/UsersPage.vue') },
+            { path: 'groups', name: 'groups', component: () => import('@/views/pages/GroupsPage.vue') },
+            { path: 'address-books', name: 'address-books', component: () => import('@/views/pages/AddressBooksPage.vue') },
+            { path: 'policy', name: 'policy', component: () => import('@/views/pages/PolicyPage.vue') },
+            { path: 'audit-settings', name: 'audit-settings', component: () => import('@/views/pages/AuditSettingsPage.vue') },
+            { path: 'index', redirect: '/ui/devices' },
+            { path: '', redirect: '/ui/devices' },
+        ],
     },
     {
         path: "/:pathMatch(.*)*",
@@ -89,7 +100,6 @@ applyStoredTheme()
 createApp(App).use(router)
     .use(pinia)
     .mount('#app')
-addJsonLD();
 
 /**
  * Fetches the versions into the main pinia store.

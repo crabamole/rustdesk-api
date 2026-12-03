@@ -2,9 +2,8 @@
 Machines whose RustDesk client logged in but never registered: they can connect out, not be controlled.
 -->
 <template>
-  <section id="viewers" class="bg-white dark:bg-dark mt-10">
+  <section id="viewers" class="bg-white dark:bg-dark">
     <div class="container mx-auto">
-      <h2 class="text-2xl font-bold tracking-tight text-gray-900">Viewers</h2>
       <p class="mt-1 mb-4 text-sm text-gray-500">
         Machines that signed in to connect to devices but cannot be controlled themselves.
       </p>
