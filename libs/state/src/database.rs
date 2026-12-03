@@ -3366,7 +3366,7 @@ mod tests {
 
     #[tokio::test]
     async fn conn_rows_become_events() {
-        let (url, pool) = pool_migrated_before(23).await;
+        let (url, pool) = pool_migrated_before(21).await;
         sqlx::query(
             "INSERT INTO audit_conn (guid, type, remote, local, created_at, end_time, note, info, \"user\", disconnect_at) VALUES \
              ('g-open'::bytea, NULL, 'dev'::bytea, NULL, '2026-01-01 10:00:00+00', NULL, NULL, \
@@ -3493,7 +3493,7 @@ mod tests {
                 .fetch_all(&first.pool)
                 .await
                 .unwrap();
-        assert_eq!(applied, (1..=24).map(|v| (v, true)).collect::<Vec<_>>());
+        assert_eq!(applied, (1..=21).map(|v| (v, true)).collect::<Vec<_>>());
         first.pool.close().await;
 
         // Second start on the same database must not fail or duplicate rows.

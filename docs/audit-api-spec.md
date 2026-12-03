@@ -534,8 +534,9 @@ Connection records are append-only events (`open`, `authorized`, `note`, `discon
 `close`, docs/design-audit-export.md). The purge deletes a connection with all its events, by the
 time of its `open` event; the count is connections.
 
-**Upgrade.** Migration 0021 rewrites the five audit tables once and locks them while it runs. Back
-up first. While it runs, the new api-server answers `/livez` but not `/readyz`, so it gets no
+**Upgrade.** Migration 0021 rewrites four audit tables, copies `audit_conn` into
+`audit_conn_event`, and locks them while it runs. It is one transaction: if it fails, the schema
+stays as it was. Back up first. While it runs, the new api-server answers `/livez` but not `/readyz`, so it gets no
 traffic and is not restarted; audit writes and audit pages on running replicas wait for the
 lock. One minute after the first
 start, the default policy deletes audit rows older than 365 days. To keep every row, insert this
