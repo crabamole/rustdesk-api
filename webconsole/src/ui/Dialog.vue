@@ -1,7 +1,7 @@
 <template>
   <TransitionRoot :show="open" as="template">
     <HDialog as="div" class="relative z-40" @close="emit('close')">
-      <div class="fixed inset-0 bg-black/60" aria-hidden="true" />
+      <div class="fixed inset-0 bg-bg/70" aria-hidden="true" />
       <div class="fixed inset-0 overflow-y-auto">
         <div class="flex min-h-full items-center justify-center p-4">
           <DialogPanel class="w-full max-w-lg rounded-md border border-line bg-panel p-4 text-fg shadow-xl">
