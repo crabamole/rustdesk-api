@@ -8,77 +8,17 @@ This website use:
 */
 /** @type {import('tailwindcss').Config} */
 module.exports = {
-  content: ['./index.html', './src/**/*.{vue,js,ts,jsx,tsx}',"./node_modules/flowbite/**/*.js"],
+  content: ['./index.html', './src/**/*.{vue,js,ts,jsx,tsx}'],
   // safelist: (process.env.NODE_ENV !== 'development') ? [] : [{ pattern: /.*/ }], // DON'T DO THAT FOR NORMAL DEVELOPMENT - ONLY FOR LIVE MODIFICATIONS IN DEVTOOLS
   theme: {
     extend: {
-      colors: {
-        // The table buttons (TailGrids markup) use primary; without it their hover text is white on white.
-        primary: '#3758F9',
-        hcfdark: '#0e6835',
-        hcflight: '#95be1f',
-        hcfcardinal: '#882647',
-        hcfgreen: '#39B54A',
-        gdt: {
-          50: '#646470',
-          100: '#5a5a66',
-          200: '#50505c',
-          300: '#464652',
-          400: '#3c3c48',
-          500: '#32323e',
-          600: '#282834',
-          700: '#1e1e2a',
-          800: '#141420',
-          900: '#0a0a16'
-        },
-        camelot: {
-          50: '#f9f4f6',
-          100: '#f3e9ed',
-          200: '#e1c9d1',
-          300: '#cfa8b5',
-          400: '#ac677e',
-          500: '#882647',
-          600: '#7a2240',
-          700: '#661d35',
-          800: '#52172b',
-          900: '#431323'
-        },
-        watermelon: {
-          50: '#f3f7f5',
-          100: '#e7f0eb',
-          200: '#c3d9cd',
-          300: '#9fc3ae',
-          400: '#569572',
-          500: '#0e6835',
-          600: '#0d5e30',
-          700: '#0b4e28',
-          800: '#083e20',
-          900: '#07331a'
-        },
-        pistachio: {
-          50: '#fafcf4',
-          100: '#f4f9e9',
-          200: '#e5efc7',
-          300: '#d5e5a5',
-          400: '#b5d262',
-          500: '#95be1f',
-          600: '#86ab1c',
-          700: '#708f17',
-          800: '#597213',
-          900: '#495d0f'
-        },
-        apple: {
-          50: '#f5fbf6',
-          100: '#ebf8ed',
-          200: '#ceedd2',
-          300: '#b0e1b7',
-          400: '#74cb80',
-          500: '#39B54A',
-          600: '#33a343',
-          700: '#2b8838',
-          800: '#226d2c',
-          900: '#1c5924'
-        }
+      colors: Object.fromEntries(
+        ['bg','panel','line','fg','muted','accent','ok','warn','danger','idle']
+          .flatMap((n) => [[n, `rgb(var(--${n}) / <alpha-value>)`], [`${n}-soft`, `rgb(var(--${n}) / 0.15)`]])
+      ),
+      fontFamily: {
+        sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
       },
       fontSize: {
         55: '55rem',

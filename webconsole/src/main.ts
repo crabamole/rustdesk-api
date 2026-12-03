@@ -13,6 +13,7 @@ import { createPinia } from 'pinia'
 import { addJsonLD } from "./config/StructuredLDJson"
 import { useUserStore } from '@/stores/sctgDeskStore';
 import '@/index.scss'
+import { applyStoredTheme } from '@/ui/theme'
 import { RouteLocationNormalized } from 'vue-router'
 import { useVersionsStore } from '@/stores/versionsStore';
 
@@ -84,6 +85,7 @@ const pinia = createPinia()
 /**
  * The application instance.
  */
+applyStoredTheme()
 createApp(App).use(router)
     .use(pinia)
     .mount('#app')
