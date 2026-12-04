@@ -158,7 +158,7 @@ Upstream clients log in by polling `GET /api/oidc/auth-query`; that login is not
 | POST | /api/ab/get | alias of `GET /api/ab` (same handler); not called by our client fork |
 | PUT | /api/strategies/{guid} | edit options; Pro edits in its console only; 400 for a key outside the allow-list (also `enable-file-copy-paste`) or an empty value |
 | POST | /api/strategies/{guid}/repush | force re-push to all devices |
-| POST | /api/enable-users | bulk enable/disable by uuid list |
+| POST | /api/enable-users | bulk enable/disable by uuid list; disabling also deletes the user's sessions (logged out at once, device ownership ends) |
 | POST | /api/user | create user (Pro uses `POST /api/users`) |
 | DELETE | /api/user | bulk delete by uuid list (Pro uses `DELETE /api/users/{guid}`) |
 | PUT | /api/user | update a user, self or admin (Pro has no equivalent single-user PUT) |

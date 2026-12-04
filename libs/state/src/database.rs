@@ -1133,6 +1133,13 @@ impl Database {
         if res.is_ok_and(|r| r.rows_affected() == 0) {
             return None;
         }
+        // A disabled user is logged out at once, as at logout; their device ownership ends with the sessions.
+        if status == 0 {
+            if let Err(e) = sqlx::query("DELETE FROM session WHERE \"user\" = $1").bind(&guid).execute(&self.pool).await {
+                log::error!("change_user_status: delete sessions: {:?}", e);
+                return None;
+            }
+        }
         Some(())
     }
 

@@ -1537,16 +1537,21 @@ mod tests {
         let (token, _, _, _) = state.oidc_redeem(&owner_request("703", "c4", "r4", Some(OWNER_SEED))).await.unwrap();
         let admin = admin_id(&state).await;
         let guid = uuid::Uuid::from_slice(&admin).unwrap().to_string();
-        state.user_change_status(&guid, true).await.unwrap();
-        assert_eq!(state.same_user_owner_pk(true, &admin, "703").await, None, "disabled user");
-        state.user_change_status(&guid, false).await.unwrap();
-        assert!(state.same_user_owner_pk(true, &admin, "703").await.is_some());
         let session = state.find_session(&token).await.unwrap();
         state
             .user_logout(&AuthenticatedUserInfo { session_id: session.session_id, user_id: session.user_id, access_token: token })
             .await
             .unwrap();
         assert_eq!(state.same_user_owner_pk(true, &admin, "703").await, None, "logged out");
+
+        device_login(&state, "admin", "703", "c5", "r5").await;
+        let (token, _, _, _) = state.oidc_redeem(&owner_request("703", "c5", "r5", Some(OWNER_SEED))).await.unwrap();
+        assert!(state.same_user_owner_pk(true, &admin, "703").await.is_some());
+        state.user_change_status(&guid, true).await.unwrap();
+        assert!(state.find_session(&token).await.is_none(), "disabling ends the session");
+        state.user_change_status(&guid, false).await.unwrap();
+        assert!(state.find_session(&token).await.is_none(), "enabling does not restore it");
+        assert_eq!(state.same_user_owner_pk(true, &admin, "703").await, None, "disabled user");
     }
 
     const NEW_SEED: [u8; 32] = [9; 32];
