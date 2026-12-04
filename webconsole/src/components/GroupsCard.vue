@@ -59,7 +59,7 @@ const error = ref('');
 
 const h = createColumnHelper<typeof tableFeatures, Group>();
 const columns = computed<Col<Group>[]>(() => [
-    h.display({ id: 'guid', header: 'Guid' }),
+    h.display({ id: 'guid', header: 'GUID' }),
     h.accessor('name', { header: 'Name' }),
     h.accessor('note', { header: 'Note' }),
     h.display({ id: 'actions', header: '' }),
@@ -96,7 +96,7 @@ function refresh_groups(n?: number): void {
  * @return {void} This function does not return anything.
  */
 async function delete_group(groupGuid: string): Promise<void> {
-    if (!(await confirm({ title: 'Delete group', body: 'Are you sure you want to delete this group?', ok: 'Delete', danger: true }))) return;
+    if (!(await confirm({ title: 'Delete group', body: 'Delete this group? This cannot be undone.', ok: 'Delete', danger: true }))) return;
     const groupApi = new GroupApi(useUserStore().api_configuration);
     groupApi.groupDelete([], groupGuid).then(() => {
         toast.ok('Group deleted.');

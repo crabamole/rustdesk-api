@@ -8,10 +8,10 @@ This website use:
 -->
 <template>
     <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
-        <SettingsSection title="Os" testid="dashboard-os">
+        <SettingsSection title="OS" testid="dashboard-os">
             <div class="mx-auto w-full max-w-sm"><canvas id="peersChart"></canvas></div>
         </SettingsSection>
-        <SettingsSection title="Cpus" testid="dashboard-cpus">
+        <SettingsSection title="CPUs" testid="dashboard-cpus">
             <div class="mx-auto w-full max-w-sm"><canvas id="cpusChart"></canvas></div>
         </SettingsSection>
     </div>

@@ -18,7 +18,7 @@ This website use:
     </Toolbar>
     <p v-if="webhook.enabled" data-testid="admission-webhook" class="text-xs text-muted">
       Admission webhook: {{ webhook.url }} · public key
-      <CopyText :value="webhook.public_key"><code data-testid="admission-webhook-key">{{ webhook.public_key }}</code></CopyText>
+      <CopyText :value="webhook.public_key" testid="admission-webhook-key" />
     </p>
     <DataTable :columns="columns" :rows="list.items.value" :row-key="(p: Peer) => p.guid" :loading="loading" :error="error"
       empty="No devices" testid="devices-table">
@@ -116,12 +116,14 @@ const columns = computed<Col<Peer>[]>(() => [
 
 watch(filter, () => reload(1));
 
-watch([list.items, list.total], () => {
+watch([list.items, list.total, webhook], () => {
+    const total = list.total.value;
+    if (total > list.pageSize) { summary.value = `${total} devices`; return; }
     const online_ = list.items.value.filter(online).length;
     const pending = list.items.value.filter((p) => p.admission === Admission.Pending).length;
     summary.value = webhook.value.device_admission
-        ? `${list.total.value} devices · ${online_} online · ${pending} pending`
-        : `${list.total.value} devices · ${online_} online`;
+        ? `${total} devices · ${online_} online · ${pending} pending`
+        : `${total} devices · ${online_} online`;
 });
 
 function reload(n?: number): Promise<void> {

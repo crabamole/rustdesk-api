@@ -114,8 +114,8 @@ focus and ARIA. Our code only styles them.
 - Table state comes from `@tanstack/vue-table` **9.3.1**, pinned to the exact version. Only the
   features in use are registered: `rowSortingFeature`, `rowSelectionFeature`,
   `columnVisibilityFeature` (measured 11.3 KB gzip; all 17 features would be 24.7 KB).
-- Paging, search and filters stay on the server: `manualPagination`, `manualSorting` and
-  `manualFiltering` are on, and `usePagedList` (`utilities/paged.ts`) still loads the data.
+- Paging, search and filters stay on the server: only `manualSorting` is on (the paging
+  and filtering features are not registered), and `usePagedList` (`utilities/paged.ts`) still loads the data.
 - In the foundation, no page turns on sorting or selection; the features are registered so parts
   2 to 4 can use them without a new dependency. A column sorts only when the API can sort by it.
 - `DataTable` renders: sticky header, dense rows, an empty state with a message per page, a

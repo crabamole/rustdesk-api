@@ -58,7 +58,7 @@ const props = withDefaults(defineProps<{
 
 const h = createColumnHelper<typeof tableFeatures, AbPeer>();
 const columns = computed<Col<AbPeer>[]>(() => [
-    h.display({ id: 'id', header: 'Id' }),
+    h.display({ id: 'id', header: 'ID' }),
     h.accessor('alias', { header: 'Alias' }),
     h.accessor('hostname', { header: 'Hostname' }),
     h.accessor('login_name', { header: 'Login' }),
@@ -79,7 +79,7 @@ const actions: RowAction[] = [
  * @return {void} 
  */
 async function deleteAddressBook(): Promise<void> {
-    if (!(await confirm({ title: 'Delete address book', body: 'Are you sure you want to delete this address book ?', ok: 'Delete', danger: true }))) return;
+    if (!(await confirm({ title: 'Delete address book', body: 'Delete this address book? This cannot be undone.', ok: 'Delete', danger: true }))) return;
     const addressBookApi = new AddressBookApi(useUserStore().api_configuration);
     addressBookApi.abSharedDelete([props.ab]).then(() => {
         toast.ok('Address book deleted.');

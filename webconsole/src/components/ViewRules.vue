@@ -41,7 +41,7 @@ const rules = ref<AbRule[]>([]);
 
 const h = createColumnHelper<typeof tableFeatures, AbRule>();
 const columns = computed<Col<AbRule>[]>(() => [
-    h.display({ id: 'guid', header: 'guid' }),
+    h.display({ id: 'guid', header: 'GUID' }),
     h.accessor('group', { header: 'Group' }),
     h.accessor('user', { header: 'User' }),
     h.display({ id: 'rights', header: 'Rights' }),
