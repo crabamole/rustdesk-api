@@ -124,7 +124,7 @@ function toggle_edit_user(username?: string, uuid?: string): void {
  */
 function toggle_user(username: string, uuid: string, activate: boolean): void {
     const userApi = new UserApi(userStore.api_configuration);
-    const enableUserRequest = { rows: [uuid], disable: activate } as EnableUserRequest;
+    const enableUserRequest = { rows: [uuid], disable: !activate } as EnableUserRequest;
     userApi.userEnable(enableUserRequest).then((response) => {
         if (response.status == 200 && response.data.msg == "success") {
             refresh_users();
