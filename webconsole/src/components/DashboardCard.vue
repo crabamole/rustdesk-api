@@ -9,10 +9,10 @@ This website use:
 <template>
     <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
         <SettingsSection title="Os" testid="dashboard-os">
-            <canvas id="peersChart"></canvas>
+            <div class="mx-auto w-full max-w-sm"><canvas id="peersChart"></canvas></div>
         </SettingsSection>
         <SettingsSection title="Cpus" testid="dashboard-cpus">
-            <canvas id="cpusChart"></canvas>
+            <div class="mx-auto w-full max-w-sm"><canvas id="cpusChart"></canvas></div>
         </SettingsSection>
     </div>
 </template>
