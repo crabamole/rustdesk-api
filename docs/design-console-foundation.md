@@ -1,6 +1,6 @@
 # Console foundation: design system and app shell
 
-Status: design, 2026-12-04. Not implemented.
+Status: implemented 2026-12-04, not released.
 
 The web console (`webconsole/`) came from sctgdesk. Each page has its own markup and styles: three
 table header colours, three kinds of row actions, a dead notification bell, a page-title band, no
@@ -83,6 +83,7 @@ The shell is a parent route; each page is a child route.
 
 - `/ui/index` redirects to `/ui/devices` (the old start page, and the target after login).
 - `/ui/login` and `/ui/forbidden` stay, restyled with the tokens.
+- After login, the console opens the page that was asked for before login (kept in the browser tab's session storage); otherwise Devices.
 - The server already returns `index.html` for any path under `/ui/` that is not a file
   (`webconsole_vue` in `src/lib.rs`), so deep links need no server change.
 
