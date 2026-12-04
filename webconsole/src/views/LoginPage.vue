@@ -7,21 +7,14 @@ This website use:
 - And many others
 -->
 <template>
-    <div class="flex min-h-full flex-1 flex-col justify-center px-6 py-12 lg:px-8">
-        <div class="sm:mx-auto sm:w-full sm:max-w-sm">
+    <div class="flex min-h-screen items-center justify-center bg-bg px-4 py-12 text-fg">
+        <div class="w-full max-w-sm rounded border border-line bg-panel p-6">
             <img class="mx-auto h-10 w-auto" :src="$require('@/assets/crabamole.svg')" alt="crabamole" />
-            <h2 class="mt-10 text-center text-2xl font-bold leading-9 tracking-tight text-gray-900">rustdesk-api v{{
-                serverVersion }}</h2>
-        </div>
-
-        <div class="mt-10 sm:mx-auto sm:w-full sm:max-w-sm">
-            <p id="loginResult" class="text-center text-sm text-red-700"></p>
-            <div>
-                <div class="pt-1.5" v-for="oauthprovider in oauthproviders">
-                    <button @click="oidcAuth_step1(oauthprovider)"
-                        class="flex w-full h-12 items-center justify-center rounded-md bg-gray-600 px-3 py-1.5 text-sm font-semibold leading-6 text-white shadow-sm hover:bg-gray-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600">Sign
-                        in with {{ capitalizeFirstLetter(oauthprovider.name) }}</button>
-                </div>
+            <h1 class="mt-6 text-center text-lg font-semibold text-fg">rustdesk-api v{{ serverVersion }}</h1>
+            <p id="loginResult" class="mt-4 text-center text-sm text-danger"></p>
+            <div class="mt-4 flex flex-col gap-2">
+                <Button v-for="oauthprovider in oauthproviders" :key="oauthprovider.name" variant="primary" size="md"
+                    class="w-full justify-center" @click="oidcAuth_step1(oauthprovider)">Sign in with {{ capitalizeFirstLetter(oauthprovider.name) }}</Button>
             </div>
         </div>
     </div>
@@ -35,6 +28,7 @@ import { onMounted, ref } from 'vue';
 import { LoginApi, Configuration } from '@/api';
 import { useVersionsStore } from '@/stores/versionsStore';
 import { basePath } from '@/utilities/api';
+import Button from '@/ui/Button.vue';
 import { randomVerifier, s256Challenge } from '@/utilities/pkce';
 
 const serverVersion = ref("");

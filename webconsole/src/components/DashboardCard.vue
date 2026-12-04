@@ -7,60 +7,85 @@ This website use:
 - And many others
 -->
 <template>
-    <div class="flex">
-        <div class="w-1/3 rounded-3xl bg-white text-slate-600 shadow-xl mt-10 p-10">
-            <h2 class="text-center text-2xl font-bold leading-9 tracking-tight text-gray-500">Os</h2>
+    <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <SettingsSection title="Os" testid="dashboard-os">
             <canvas id="peersChart"></canvas>
-        </div>
-        <div class="w-1/3 rounded-3xl bg-white text-slate-600 shadow-xl ml-10 mt-10 p-10">
-            <h2 class="text-center text-2xl font-bold leading-9 tracking-tight text-gray-500">Cpus</h2>
+        </SettingsSection>
+        <SettingsSection title="Cpus" testid="dashboard-cpus">
             <canvas id="cpusChart"></canvas>
-        </div>
+        </SettingsSection>
     </div>
-
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { nextTick, onMounted, onBeforeUnmount, watch } from 'vue';
+import SettingsSection from '@/ui/SettingsSection.vue';
+import { useTheme } from '@/ui/theme';
 import { useUserStore } from '@/stores/sctgDeskStore';
 import { PeerApi } from '@/api';
 import { Chart, registerables, ChartItem, ChartConfiguration } from 'chart.js';
 
 Chart.register(...registerables);
 
-const CHART_COLORS = {
-    red: 'rgb(255, 99, 132)',
-    orange: 'rgb(255, 159, 64)',
-    yellow: 'rgb(255, 205, 86)',
-    green: 'rgb(75, 192, 192)',
-    blue: 'rgb(54, 162, 235)',
-    purple: 'rgb(153, 102, 255)',
-    grey: 'rgb(201, 203, 207)'
-};
+function token(name: string): string {
+    return `rgb(${getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim().split(/\s+/).join(',')})`;
+}
 
-const NAMED_COLORS = [
-    CHART_COLORS.red,
-    CHART_COLORS.orange,
-    CHART_COLORS.yellow,
-    CHART_COLORS.green,
-    CHART_COLORS.blue,
-    CHART_COLORS.purple,
-    CHART_COLORS.grey,
-];
+function seriesColors(): string[] {
+    return ['accent', 'ok', 'warn', 'danger', 'idle', 'muted', 'fg'].map(token);
+}
 
-const windowsPeersCount = ref(0);
-const linuxPeersCount = ref(0);
-const macPeersCount = ref(0);
-const androidPeersCount = ref(0);
-const allPeersCount = ref(0);
-const othersPeersCount = ref(0);
+let osChart: Chart | null = null;
+let cpuChart: Chart | null = null;
+let osData: number[] | null = null;
+let cpuData: { labels: string[]; values: number[] } | null = null;
+
+const { mode } = useTheme();
 
 /**
- * Creates a pie chart displaying the count of peers per platform.
- *
- * @return {void} the chart is created asynchronousy.
+ * Draws both charts from the loaded data, with colours read from the current theme tokens.
  */
-function createPeersChart(): void {
+function render(): void {
+    osChart?.destroy();
+    cpuChart?.destroy();
+    osChart = cpuChart = null;
+    const colors = seriesColors();
+    const text = token('fg');
+    const grid = token('line');
+    const edge = token('panel');
+    Chart.defaults.color = text;
+    Chart.defaults.borderColor = grid;
+    const osCanvas = document.getElementById('peersChart') as ChartItem | null;
+    if (osData && osCanvas) {
+        osChart = new Chart(osCanvas, {
+            type: 'pie',
+            data: {
+                labels: ['Windows', 'Linux', 'Mac', 'Android', 'Others'],
+                datasets: [{ data: osData, backgroundColor: colors, borderColor: edge }]
+            },
+            options: { plugins: { legend: { labels: { color: text } } } },
+        } as ChartConfiguration);
+    }
+    const cpuCanvas = document.getElementById('cpusChart') as ChartItem | null;
+    if (cpuData && cpuCanvas) {
+        cpuChart = new Chart(cpuCanvas, {
+            type: 'polarArea',
+            data: {
+                labels: cpuData.labels,
+                datasets: [{ data: cpuData.values, backgroundColor: colors, borderColor: edge }]
+            },
+            options: {
+                plugins: { legend: { display: false } },
+                scales: { r: { grid: { color: grid }, angleLines: { color: grid }, ticks: { color: text, backdropColor: 'transparent' } } },
+            }
+        } as ChartConfiguration);
+    }
+}
+
+/**
+ * Loads the count of peers per platform.
+ */
+function loadPeersCounts(): void {
     const peerApi = new PeerApi(useUserStore().api_configuration);
     Promise.all([
         peerApi.peersCount("windows"),
@@ -69,78 +94,38 @@ function createPeersChart(): void {
         peerApi.peersCount("android"),
         peerApi.peersCount("all")
     ]).then((responses) => {
-        windowsPeersCount.value = responses[0].data.total;
-        linuxPeersCount.value = responses[1].data.total;
-        macPeersCount.value = responses[2].data.total;
-        androidPeersCount.value = responses[3].data.total;
-        allPeersCount.value = responses[4].data.total;
-        othersPeersCount.value = allPeersCount.value - windowsPeersCount.value - linuxPeersCount.value - macPeersCount.value - androidPeersCount.value;
-        const data = {
-            labels: ['Windows', 'Linux', 'Mac', 'Android', 'Others'],
-            datasets: [{
-                data: [windowsPeersCount.value,
-                linuxPeersCount.value,
-                macPeersCount.value,
-                androidPeersCount.value,
-                othersPeersCount.value],
-                backgroundColor: Object.values(CHART_COLORS),
-            }]
-        };
-
-        const config = {
-            type: 'pie',
-            data: data,
-        } as ChartConfiguration;
-
-        let myChart = new Chart(
-            document.getElementById('peersChart') as ChartItem,
-            config
-        );
+        const [windows, linux, mac, android, all] = responses.map((r) => r.data.total);
+        osData = [windows, linux, mac, android, all - windows - linux - mac - android];
+        render();
     }).catch((error) => {
         console.error(error);
     });
 }
 
 /**
- * Creates a polar area chart displaying the total CPU usage for each CPU.
- *
- * @return {void} .
+ * Loads the total count of peers for each CPU.
  */
-function createCpusChart(): void {
+function loadCpus(): void {
     const peerApi = new PeerApi(useUserStore().api_configuration);
     peerApi.peersCpus().then((response) => {
         const cpus = response.data;
-        const data = {
-            labels: cpus.map((cpu) => cpu.cpu),
-            datasets: [{
-                data: cpus.map((cpu) => cpu.total),
-                backgroundColor: Object.values(CHART_COLORS),
-            }]
-        };
-
-        const config = {
-            type: 'polarArea',
-            data: data,
-            options: {
-                plugins: {
-                    legend: {
-                        display: false
-                    }
-                }
-            }
-        } as ChartConfiguration;
-
-        let cpuChart = new Chart(
-            document.getElementById('cpusChart') as ChartItem,
-            config
-        );
+        cpuData = { labels: cpus.map((cpu) => cpu.cpu), values: cpus.map((cpu) => cpu.total) };
+        render();
     }).catch((error) => {
         console.error(error);
     });
 }
+
+watch(mode, () => nextTick(render));
+
 onMounted(() => {
-    createPeersChart();
-    createCpusChart();
+    loadPeersCounts();
+    loadCpus();
+});
+
+onBeforeUnmount(() => {
+    osChart?.destroy();
+    cpuChart?.destroy();
 });
 </script>
 
