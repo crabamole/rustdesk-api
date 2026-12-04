@@ -7,124 +7,89 @@ This website use:
 - And many others
 -->
 <template>
-    <section class="bg-white dark:bg-dark">
-        <div class="container mx-auto px-4">
-            <div class="mb-4 flex flex-wrap gap-2">
-                <button v-for="tab in TABS" :key="tab.key" @click="activeTab = tab.key"
-                    :class="[activeTab === tab.key ? 'bg-slate-600 text-white' : 'bg-black/10', 'rounded-md px-4 py-2 font-medium']">
-                    {{ tab.label }}
-                </button>
-            </div>
-            <div class="mb-4 flex flex-wrap items-center gap-3">
-                <input v-model="deviceFilter" type="text" :placeholder="activeTab === 'login' ? 'Filter by user' : activeTab === 'console' ? 'Filter by operator' : 'Filter by device'"
-                    class="rounded-md border-gray-300" />
-                <select v-if="activeTab === 'conn'" v-model="connType" class="rounded-md border-gray-300">
-                    <option value="">Any type</option>
-                    <option v-for="(label, code) in CONN_TYPES" :key="code" :value="code">{{ label }}</option>
-                </select>
-                <select v-if="activeTab === 'login'" v-model="outcome" class="rounded-md border-gray-300" data-testid="audit-outcome">
-                    <option value="">Any outcome</option>
-                    <option v-for="(label, code) in LOGIN_OUTCOMES" :key="code" :value="code">{{ label }}</option>
-                </select>
-            </div>
-            <div class="max-w-full overflow-x-auto">
-                <table class="w-full table-auto" data-testid="audit-table">
-                    <thead>
-                        <tr class="bg-slate-400 text-white">
-                            <th v-for="col in columns" :key="col" class="py-3 px-3 text-left">{{ col }}</th>
-                        </tr>
-                    </thead>
-                    <tbody v-if="activeTab === 'conn'">
-                        <tr v-for="row in connRows" :key="row.guid" data-testid="audit-row" class="border-b border-[#E8E8E8]">
-                            <td class="py-2 px-3">{{ formatTime(row.created_at) }}</td>
-                            <td class="py-2 px-3">
-                                <template v-if="row.active">
-                                    <span v-if="row.disconnect_requested" data-testid="audit-disconnecting">Disconnecting…</span>
-                                    <span v-else>Active <button @click="disconnect(row)" data-testid="audit-disconnect"
-                                        class="ml-2 rounded-md bg-red-600 px-2 py-1 text-white">Disconnect</button></span>
-                                </template>
-                                <template v-else>{{ formatTime(row.end_time) }}</template>
-                            </td>
-                            <td class="py-2 px-3">{{ row.remote_name || row.remote }}</td>
-                            <td class="py-2 px-3">{{ row.peer_name }} {{ row.peer_id ? `(${row.peer_id})` : '' }}</td>
-                            <td class="py-2 px-3" data-testid="audit-viewer-machine">{{ machineLabel(row.peer_hostname, row.peer_os, row.peer_login_ip) }}</td>
-                            <td class="py-2 px-3">{{ row.user }}</td>
-                            <td class="py-2 px-3">{{ row.ip }}</td>
-                            <td class="py-2 px-3">{{ connTypeLabel(row.conn_type) }}</td>
-                            <td class="py-2 px-3">{{ authLabel(row.primary_auth, row.two_factor) }}</td>
-                            <td class="py-2 px-3">{{ row.note }}</td>
-                        </tr>
-                    </tbody>
-                    <tbody v-else-if="activeTab === 'file'">
-                        <tr v-for="row in fileRows" :key="row.guid" data-testid="audit-row" class="border-b border-[#E8E8E8]">
-                            <td class="py-2 px-3">{{ formatTime(row.created_at) }}</td>
-                            <td class="py-2 px-3">{{ row.remote }}</td>
-                            <td class="py-2 px-3">{{ row.peer_id }}</td>
-                            <td class="py-2 px-3">{{ row.user }}</td>
-                            <td class="py-2 px-3">{{ fileDirectionLabel(row.type) }}</td>
-                            <td class="py-2 px-3">{{ row.path }}</td>
-                            <td class="py-2 px-3">{{ fileCountLabel(row) }}</td>
-                            <td class="py-2 px-3">{{ row.ip }}</td>
-                        </tr>
-                    </tbody>
-                    <tbody v-else-if="activeTab === 'clipboard'">
-                        <tr v-for="row in clipboardRows" :key="row.guid" data-testid="audit-row" class="border-b border-[#E8E8E8]">
-                            <td class="py-2 px-3">{{ formatTime(row.created_at) }}</td>
-                            <td class="py-2 px-3">{{ row.remote }}</td>
-                            <td class="py-2 px-3">{{ row.peer_id }}</td>
-                            <td class="py-2 px-3">{{ row.user }}</td>
-                            <td class="py-2 px-3">{{ clipboardDirectionLabel(row.type) }}</td>
-                            <td class="py-2 px-3">{{ row.format }}</td>
-                            <td class="py-2 px-3">{{ row.size }} B<span v-if="row.truncated"> (cut from {{ row.orig_size }} B)</span></td>
-                            <td class="py-2 px-3">{{ row.ip }}</td>
-                        </tr>
-                    </tbody>
-                    <tbody v-else-if="activeTab === 'login'">
-                        <tr v-for="row in loginRows" :key="row.guid" data-testid="audit-row" class="border-b border-[#E8E8E8]">
-                            <td class="py-2 px-3">{{ formatTime(row.created_at) }}</td>
-                            <td class="py-2 px-3">{{ row.user }}</td>
-                            <td class="py-2 px-3">{{ loginOutcomeLabel(row.outcome) }}</td>
-                            <td class="py-2 px-3">{{ loginClientLabel(row.client) }}</td>
-                            <td class="py-2 px-3">{{ row.rustdesk_id }}</td>
-                            <td class="py-2 px-3">{{ machineLabel(row.hostname, row.os) }}</td>
-                            <td class="py-2 px-3">{{ row.ip }}</td>
-                            <td class="py-2 px-3">{{ row.detail }}</td>
-                        </tr>
-                    </tbody>
-                    <tbody v-else-if="activeTab === 'console'">
-                        <tr v-for="row in consoleRows" :key="row.guid" data-testid="audit-row" class="border-b border-[#E8E8E8]">
-                            <td class="py-2 px-3">{{ formatTime(row.created_at) }}</td>
-                            <td class="py-2 px-3">{{ row.operator }}</td>
-                            <td class="py-2 px-3">{{ consoleAreaLabel(row.typ) }}</td>
-                            <td class="py-2 px-3">{{ consoleActionLabel(row.iop) }}</td>
-                            <td class="py-2 px-3">{{ consoleDetails(row.info) }}</td>
-                        </tr>
-                    </tbody>
-                    <tbody v-else>
-                        <tr v-for="row in alarmRows" :key="row.guid" data-testid="audit-row" class="border-b border-[#E8E8E8]">
-                            <td class="py-2 px-3">{{ formatTime(row.created_at) }}</td>
-                            <td class="py-2 px-3">{{ row.device }}</td>
-                            <td class="py-2 px-3">{{ row.user }}</td>
-                            <td class="py-2 px-3">{{ alarmLabel(row.typ) }}</td>
-                            <td class="py-2 px-3">{{ alarmDetails(row.info) }}</td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-            <div class="mt-4 flex flex-wrap items-center gap-3">
-                <button @click="current--" :disabled="current <= 1" class="rounded-md bg-black/20 px-4 py-2 disabled:opacity-50 disabled:cursor-not-allowed">Previous</button>
-                <span class="text-sm">page {{ current }} of {{ pageCount }}</span>
-                <button @click="current++" :disabled="current >= pageCount" class="rounded-md bg-black/20 px-4 py-2 disabled:opacity-50 disabled:cursor-not-allowed">Next</button>
-                <span class="text-sm" role="status">{{ message }}</span>
-            </div>
+    <div class="flex flex-col gap-3">
+        <div class="flex flex-wrap gap-1">
+            <button v-for="tab in TABS" :key="tab.key" type="button" @click="setKind(tab.key)"
+                :class="[activeTab === tab.key ? 'bg-line text-fg' : 'text-muted hover:text-fg', 'h-7 rounded px-3 text-[13px] font-medium']">
+                {{ tab.label }}
+            </button>
         </div>
-    </section>
+        <Toolbar>
+            <Input v-model="deviceFilter" type="text" class="w-full max-w-xs"
+                :placeholder="activeTab === 'login' ? 'Filter by user' : activeTab === 'console' ? 'Filter by operator' : 'Filter by device'" />
+            <Select v-if="activeTab === 'conn'" v-model="connType">
+                <option value="">Any type</option>
+                <option v-for="(label, code) in CONN_TYPES" :key="code" :value="code">{{ label }}</option>
+            </Select>
+            <Select v-if="activeTab === 'login'" v-model="outcome" data-testid="audit-outcome">
+                <option value="">Any outcome</option>
+                <option v-for="(label, code) in LOGIN_OUTCOMES" :key="code" :value="code">{{ label }}</option>
+            </Select>
+        </Toolbar>
+        <DataTable :columns="columns" :rows="rows" :row-key="(r: any) => r.guid" :loading="loading" empty="No entries"
+            testid="audit-table" row-testid="audit-row">
+            <template #cell-time="{ row }"><span class="whitespace-nowrap">{{ formatTime(row.created_at) }}</span></template>
+            <template #cell-end="{ row }">
+                <template v-if="row.active">
+                    <span v-if="row.disconnect_requested" data-testid="audit-disconnecting">Disconnecting…</span>
+                    <span v-else class="inline-flex items-center gap-2">Active
+                        <Button variant="danger" @click="disconnect(row)" data-testid="audit-disconnect">Disconnect</Button></span>
+                </template>
+                <span v-else class="whitespace-nowrap">{{ formatTime(row.end_time) }}</span>
+            </template>
+            <template #cell-device="{ row }">{{ row.remote_name || row.remote }}</template>
+            <template #cell-viewer="{ row }">{{ row.peer_name }} {{ row.peer_id ? `(${row.peer_id})` : '' }}</template>
+            <template #cell-viewer-machine="{ row }"><span data-testid="audit-viewer-machine">{{ machineLabel(row.peer_hostname, row.peer_os, row.peer_login_ip) }}</span></template>
+            <template #cell-user="{ row }">{{ row.user }}</template>
+            <template #cell-ip="{ row }"><span class="font-mono">{{ row.ip }}</span></template>
+            <template #cell-type="{ row }">{{ connTypeLabel(row.conn_type) }}</template>
+            <template #cell-auth="{ row }">{{ authLabel(row.primary_auth, row.two_factor) }}</template>
+            <template #cell-note="{ row }">{{ row.note }}</template>
+            <template #cell-remote="{ row }">{{ row.remote }}</template>
+            <template #cell-peer-id="{ row }"><span class="font-mono">{{ row.peer_id }}</span></template>
+            <template #cell-file-direction="{ row }">{{ fileDirectionLabel(row.type) }}</template>
+            <template #cell-path="{ row }">{{ row.path }}</template>
+            <template #cell-files="{ row }">{{ fileCountLabel(row) }}</template>
+            <template #cell-clipboard-direction="{ row }">{{ clipboardDirectionLabel(row.type) }}</template>
+            <template #cell-format="{ row }">{{ row.format }}</template>
+            <template #cell-size="{ row }">{{ row.size }} B<span v-if="row.truncated"> (cut from {{ row.orig_size }} B)</span></template>
+            <template #cell-outcome="{ row }">
+                <Badge class="whitespace-nowrap" :tone="row.outcome === 'ok' ? 'ok' : 'danger'">{{ loginOutcomeLabel(row.outcome) }}</Badge>
+            </template>
+            <template #cell-client="{ row }">{{ loginClientLabel(row.client) }}</template>
+            <template #cell-rustdesk-id="{ row }"><span class="font-mono">{{ row.rustdesk_id }}</span></template>
+            <template #cell-machine="{ row }">{{ machineLabel(row.hostname, row.os) }}</template>
+            <template #cell-login-detail="{ row }">{{ row.detail }}</template>
+            <template #cell-operator="{ row }">{{ row.operator }}</template>
+            <template #cell-area="{ row }">{{ consoleAreaLabel(row.typ) }}</template>
+            <template #cell-action="{ row }"><span class="whitespace-nowrap">{{ consoleActionLabel(row.iop) }}</span></template>
+            <template #cell-console-detail="{ row }">{{ consoleDetails(row.info) }}</template>
+            <template #cell-alarm-device="{ row }">{{ row.device }}</template>
+            <template #cell-alarm-type="{ row }">{{ alarmLabel(row.typ) }}</template>
+            <template #cell-alarm-detail="{ row }">{{ alarmDetails(row.info) }}</template>
+        </DataTable>
+        <div class="flex flex-wrap items-center gap-3">
+            <Pager :current="current" :total="total" :page-size="PAGE_SIZE" @go="(n: number) => (current = n)" />
+            <span class="text-xs" role="status">{{ message }}</span>
+        </div>
+    </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { AuditApi, AuditAlarmLog, AuditClipboardLog, AuditConnLog, AuditConsoleLog, AuditFileLog, AuditLoginLog } from '@/api';
 import { useUserStore } from '@/stores/sctgDeskStore';
+import Badge from '@/ui/Badge.vue';
+import Button from '@/ui/Button.vue';
+import DataTable from '@/ui/DataTable.vue';
+import Input from '@/ui/Input.vue';
+import Pager from '@/ui/Pager.vue';
+import Select from '@/ui/Select.vue';
+import Toolbar from '@/ui/Toolbar.vue';
+import { useConfirm } from '@/ui/confirm';
+import { usePageSummary } from '@/ui/nav';
+import { createColumnHelper, tableFeatures, type Col } from '@/ui/table';
 import { CONN_TYPES, LOGIN_OUTCOMES, alarmLabel, authLabel, clipboardDirectionLabel, connTypeLabel, consoleActionLabel, consoleAreaLabel, consoleDetails, fileDirectionLabel, formatTime, likePattern, loginClientLabel, loginOutcomeLabel, machineLabel } from '@/utilities/audit';
 
 const PAGE_SIZE = 20;
@@ -137,7 +102,15 @@ const TABS = [
     { key: 'console', label: 'Console' },
 ] as const;
 
-const activeTab = ref<'conn' | 'file' | 'clipboard' | 'alarm' | 'login' | 'console'>('conn');
+type Kind = (typeof TABS)[number]['key'];
+
+const route = useRoute();
+const router = useRouter();
+const confirm = useConfirm();
+const summary = usePageSummary();
+const initialKind = TABS.find((t) => t.key === route.query.kind)?.key ?? 'conn';
+const activeTab = ref<Kind>(initialKind);
+const loading = ref(true);
 const deviceFilter = ref('');
 const connType = ref<number | ''>('');
 const outcome = ref('');
@@ -151,22 +124,42 @@ const consoleRows = ref([] as AuditConsoleLog[]);
 const loginRows = ref([] as AuditLoginLog[]);
 const message = ref('');
 
-const pageCount = computed(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)));
-
-const columns = computed(() => {
-    if (activeTab.value === 'conn') return ['Start', 'End', 'Device', 'Viewer', 'Viewer machine (self-reported)', 'User', 'Address', 'Type', 'Authentication', 'Note'];
-    if (activeTab.value === 'file') return ['Time', 'Device', 'Viewer', 'User', 'Direction', 'Path', 'Files', 'Address'];
-    if (activeTab.value === 'clipboard') return ['Time', 'Device', 'Viewer', 'User', 'Direction', 'Format', 'Size', 'Address'];
-    if (activeTab.value === 'login') return ['Time', 'User', 'Outcome', 'Client', 'ID (self-reported)', 'Machine (self-reported)', 'Address', 'Details'];
-    if (activeTab.value === 'console') return ['Time', 'Operator', 'Area', 'Action', 'Details'];
-    return ['Time', 'Device', 'User', 'Type', 'Details'];
+const rows = computed(() => {
+    if (activeTab.value === 'conn') return connRows.value;
+    if (activeTab.value === 'file') return fileRows.value;
+    if (activeTab.value === 'clipboard') return clipboardRows.value;
+    if (activeTab.value === 'login') return loginRows.value;
+    if (activeTab.value === 'console') return consoleRows.value;
+    return alarmRows.value;
 });
+
+const h = createColumnHelper<typeof tableFeatures, any>();
+const col = (id: string, header: string): Col<any> => h.display({ id, header });
+const COLUMNS: Record<Kind, Col<any>[]> = {
+    conn: [col('time', 'Start'), col('end', 'End'), col('device', 'Device'), col('viewer', 'Viewer'), col('viewer-machine', 'Viewer machine (self-reported)'),
+        col('user', 'User'), col('ip', 'Address'), col('type', 'Type'), col('auth', 'Authentication'), col('note', 'Note')],
+    file: [col('time', 'Time'), col('remote', 'Device'), col('peer-id', 'Viewer'), col('user', 'User'), col('file-direction', 'Direction'),
+        col('path', 'Path'), col('files', 'Files'), col('ip', 'Address')],
+    clipboard: [col('time', 'Time'), col('remote', 'Device'), col('peer-id', 'Viewer'), col('user', 'User'), col('clipboard-direction', 'Direction'),
+        col('format', 'Format'), col('size', 'Size'), col('ip', 'Address')],
+    login: [col('time', 'Time'), col('user', 'User'), col('outcome', 'Outcome'), col('client', 'Client'), col('rustdesk-id', 'ID (self-reported)'),
+        col('machine', 'Machine (self-reported)'), col('ip', 'Address'), col('login-detail', 'Details')],
+    console: [col('time', 'Time'), col('operator', 'Operator'), col('area', 'Area'), col('action', 'Action'), col('console-detail', 'Details')],
+    alarm: [col('time', 'Time'), col('alarm-device', 'Device'), col('user', 'User'), col('alarm-type', 'Type'), col('alarm-detail', 'Details')],
+};
+const columns = computed(() => COLUMNS[activeTab.value]);
+
+function setKind(kind: Kind): void {
+    activeTab.value = kind;
+    router.replace({ query: { ...route.query, kind } });
+}
 
 function api(): AuditApi {
     return new AuditApi(useUserStore().api_configuration);
 }
 
 function fail(error: any): void {
+    loading.value = false;
     console.error(error);
     message.value = `Failed: ${error?.response?.data ?? error}`;
 }
@@ -196,36 +189,37 @@ function load(): void {
     const pattern = likePattern(deviceFilter.value);
     if (activeTab.value === 'conn') {
         api().auditsConn(current.value, PAGE_SIZE, undefined, pattern, connType.value === '' ? undefined : Number(connType.value))
-            .then((r) => { if (id === requestId) { connRows.value = r.data.data; total.value = r.data.total; } })
+            .then((r) => { if (id === requestId) { connRows.value = r.data.data; total.value = r.data.total; loading.value = false; } })
             .catch((error) => { if (id === requestId) fail(error); });
     } else if (activeTab.value === 'file') {
         api().auditsFile(current.value, PAGE_SIZE, undefined, pattern)
-            .then((r) => { if (id === requestId) { fileRows.value = r.data.data; total.value = r.data.total; } })
+            .then((r) => { if (id === requestId) { fileRows.value = r.data.data; total.value = r.data.total; loading.value = false; } })
             .catch((error) => { if (id === requestId) fail(error); });
     } else if (activeTab.value === 'clipboard') {
         api().auditsClipboard(current.value, PAGE_SIZE, undefined, pattern)
-            .then((r) => { if (id === requestId) { clipboardRows.value = r.data.data; total.value = r.data.total; } })
+            .then((r) => { if (id === requestId) { clipboardRows.value = r.data.data; total.value = r.data.total; loading.value = false; } })
             .catch((error) => { if (id === requestId) fail(error); });
     } else if (activeTab.value === 'login') {
         api().auditsLogin(current.value, PAGE_SIZE, undefined, pattern, outcome.value || undefined)
-            .then((r) => { if (id === requestId) { loginRows.value = r.data.data; total.value = r.data.total; } })
+            .then((r) => { if (id === requestId) { loginRows.value = r.data.data; total.value = r.data.total; loading.value = false; } })
             .catch((error) => { if (id === requestId) fail(error); });
     } else if (activeTab.value === 'console') {
         api().auditsConsole(current.value, PAGE_SIZE, undefined, pattern)
-            .then((r) => { if (id === requestId) { consoleRows.value = r.data.data; total.value = r.data.total; } })
+            .then((r) => { if (id === requestId) { consoleRows.value = r.data.data; total.value = r.data.total; loading.value = false; } })
             .catch((error) => { if (id === requestId) fail(error); });
     } else {
         api().auditsAlarm(current.value, PAGE_SIZE, undefined, pattern)
-            .then((r) => { if (id === requestId) { alarmRows.value = r.data.data; total.value = r.data.total; } })
+            .then((r) => { if (id === requestId) { alarmRows.value = r.data.data; total.value = r.data.total; loading.value = false; } })
             .catch((error) => { if (id === requestId) fail(error); });
     }
 }
 
-function disconnect(row: AuditConnLog): void {
-    if (!window.confirm(`Disconnect ${row.peer_name || row.peer_id || 'this viewer'} from ${row.remote_name || row.remote}?`)) return;
+async function disconnect(row: AuditConnLog): Promise<void> {
+    if (!(await confirm({ title: 'Disconnect viewer', body: `Disconnect ${row.peer_name || row.peer_id || 'this viewer'} from ${row.remote_name || row.remote}?`, ok: 'Disconnect', danger: true }))) return;
     api().auditsConnDisconnect(row.guid).then(load).catch(fail);
 }
 
+watch(total, () => { summary.value = String(total.value); });
 watch([activeTab, connType, outcome], () => { current.value = 1; load(); });
 watch(deviceFilter, () => {
     current.value = 1;
