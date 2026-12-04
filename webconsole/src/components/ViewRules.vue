@@ -74,11 +74,11 @@ function decodeRights(rights: number): string {
         case 0:
             return "None";
         case 1:
-            return "Read";
+            return "Read-only";
         case 2:
             return "Read/Write";
         case 3:
-            return "Total Control";
+            return "Full Control";
         default:
             return "Unknown";
     }

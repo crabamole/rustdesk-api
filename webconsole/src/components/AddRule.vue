@@ -46,8 +46,8 @@ const props = defineProps<{
 
 const rights = [
     { name: 'None', value: '0' },
-    { name: 'Read', value: '1' },
-    { name: 'Write', value: '2' },
+    { name: 'Read-only', value: '1' },
+    { name: 'Read/Write', value: '2' },
     { name: 'Full Control', value: '3' },
 ];
 
