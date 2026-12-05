@@ -10,28 +10,36 @@ This website use:
   <div class="flex flex-col gap-3">
     <Toolbar>
       <Input v-model="list.q.value" type="search" placeholder="Search ID or hostname" class="w-full max-w-sm" />
+      <Select v-model="online" data-testid="device-online-filter">
+        <option :value="undefined">Any status</option>
+        <option :value="true">Online</option>
+        <option :value="false">Offline</option>
+      </Select>
       <Select v-if="webhook.device_admission" v-model="filter" data-testid="device-admission-filter">
         <option :value="undefined">All devices</option>
         <option :value="0">Pending</option>
         <option :value="2">Rejected</option>
       </Select>
+      <template #actions>
+        <ColumnMenu v-model:hidden="hidden" :columns="CHOOSABLE" testid="device-columns" />
+      </template>
     </Toolbar>
     <p v-if="webhook.enabled" data-testid="admission-webhook" class="text-xs text-muted">
       Admission webhook: {{ webhook.url }} · public key
       <CopyText :value="webhook.public_key" testid="admission-webhook-key" />
     </p>
     <DataTable :columns="columns" :rows="list.items.value" :row-key="(p: Peer) => p.guid" :loading="loading" :error="error"
-      empty="No devices" testid="devices-table">
+      empty="No devices" testid="devices-table"
+      :hidden="hidden" clickable @row-click="(p: Peer) => router.push({ name: 'device', params: { id: p.id } })">
       <template #cell-device="{ row }">
         <div class="font-semibold">{{ row.info.hostname }}</div>
-        <CopyText :value="row.id" />
+        <div @click.stop><CopyText :value="row.id" /></div>
       </template>
       <template #cell-status="{ row }">
         <span class="inline-flex items-center gap-1.5">
           <StatusDot :tone="isOnline(row.last_online) ? 'ok' : 'idle'" />
           {{ isOnline(row.last_online) ? 'Online' : 'Offline' }}
         </span>
-        <div v-if="!isOnline(row.last_online) && row.last_online" class="whitespace-nowrap text-muted">Last seen {{ shortTime(row.last_online) }}</div>
       </template>
       <template #cell-admission="{ row }">
         <Badge :tone="admissionTone[row.admission]" data-testid="device-admission">{{ row.admission }}</Badge>
@@ -41,8 +49,12 @@ This website use:
       <template #cell-user="{ row }">{{ row.info.username }}</template>
       <template #cell-os="{ row }">{{ row.info.os }}</template>
       <template #cell-ip="{ row }"><span class="font-mono">{{ row.info.ip }}</span></template>
+      <template #cell-version="{ row }"><span class="font-mono" data-testid="device-version">{{ row.info.version || '—' }}</span></template>
+      <template #cell-seen="{ row }">
+        <span data-testid="device-last-seen" :title="shortTime(row.last_online)">{{ isOnline(row.last_online) ? 'now' : ago(row.last_online) }}</span>
+      </template>
       <template #cell-actions="{ row }">
-        <RowMenu :items="actions(row)" testid="device-actions" />
+        <div @click.stop><RowMenu :items="actions(row)" testid="device-actions" /></div>
       </template>
     </DataTable>
     <Pager :current="list.current.value" :total="list.total.value" :page-size="list.pageSize" @go="list.load" />
@@ -50,7 +62,9 @@ This website use:
 </template>
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import Badge from '@/ui/Badge.vue';
+import ColumnMenu from '@/ui/ColumnMenu.vue';
 import CopyText from '@/ui/CopyText.vue';
 import DataTable from '@/ui/DataTable.vue';
 import Input from '@/ui/Input.vue';
@@ -62,14 +76,45 @@ import Toolbar from '@/ui/Toolbar.vue';
 import { usePageSummary } from '@/ui/nav';
 import { createColumnHelper, tableFeatures, type Col } from '@/ui/table';
 import { getAdmissionWebhook, listPeers } from '@/utilities/api';
-import { admissionTone, isOnline, shortTime } from '@/utilities/devices';
+import { admissionTone, ago, isOnline, shortTime } from '@/utilities/devices';
 import { useDeviceActions } from '@/utilities/deviceActions';
 import { usePagedList } from '@/utilities/paged';
 import { Admission, AdmissionWebhookInfo, Peer } from '@/api';
 
 const summary = usePageSummary();
-const filter = ref<number | undefined>(undefined);
-const list = usePagedList((current, pageSize, q) => listPeers(current, pageSize, q, filter.value));
+const route = useRoute();
+const router = useRouter();
+const COLUMNS_KEY = 'console-devices-columns';
+const CHOOSABLE = [
+    { id: 'user', label: 'Desktop user' }, { id: 'os', label: 'OS' }, { id: 'version', label: 'Version' },
+    { id: 'ip', label: 'IP' }, { id: 'seen', label: 'Last seen' },
+];
+
+function readHidden(): string[] {
+    try {
+        const saved = JSON.parse(localStorage.getItem(COLUMNS_KEY) ?? 'null');
+        if (Array.isArray(saved)) return saved.filter((s) => typeof s === 'string');
+    } catch { /* storage blocked or bad JSON: use the default */ }
+    return window.matchMedia('(min-width: 768px)').matches ? [] : ['ip', 'version'];
+}
+const hidden = ref<string[]>(readHidden());
+watch(hidden, (h) => { try { localStorage.setItem(COLUMNS_KEY, JSON.stringify(h)); } catch { /* not kept */ } });
+
+const queryBool = (v: unknown) => (v === 'true' ? true : v === 'false' ? false : undefined);
+const queryNum = (v: unknown) => (v === '0' || v === '2' ? Number(v) : undefined);
+const online = ref<boolean | undefined>(queryBool(route.query.online));
+const filter = ref<number | undefined>(queryNum(route.query.admission));
+const list = usePagedList((current, pageSize, q) => listPeers(current, pageSize, q, filter.value, online.value));
+list.q.value = typeof route.query.q === 'string' ? route.query.q : '';
+
+// The filters live in the URL, so Back from a device page returns to the same list.
+watch([list.q, online, filter], () => {
+    const query: Record<string, string> = {};
+    if (list.q.value) query.q = list.q.value;
+    if (online.value !== undefined) query.online = String(online.value);
+    if (filter.value !== undefined) query.admission = String(filter.value);
+    router.replace({ query });
+});
 const loading = ref(true);
 const error = ref('');
 const webhook = ref<AdmissionWebhookInfo>({ device_admission: false, enabled: false, url: '', public_key: '' });
@@ -83,11 +128,13 @@ const columns = computed<Col<Peer>[]>(() => [
     ...(webhook.value.device_admission ? [h.display({ id: 'admission', header: 'Admission' })] : []),
     h.display({ id: 'user', header: 'Desktop user' }),
     h.display({ id: 'os', header: 'OS' }),
+    h.display({ id: 'version', header: 'Version' }),
     h.display({ id: 'ip', header: 'IP' }),
+    h.display({ id: 'seen', header: 'Last seen' }),
     h.display({ id: 'actions', header: '' }),
 ]);
 
-watch(filter, () => reload(1));
+watch([filter, online], () => reload(1));
 
 watch([list.items, list.total, webhook], () => {
     const total = list.total.value;

@@ -6,5 +6,5 @@
 </template>
 <script setup lang="ts">
 defineOptions({ inheritAttrs: false });
-const model = defineModel<string | number>();
+const model = defineModel<string | number | boolean>();
 </script>
