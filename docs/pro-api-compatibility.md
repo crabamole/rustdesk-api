@@ -171,8 +171,7 @@ Upstream clients log in by polling `GET /api/oidc/auth-query`; that login is not
 | GET | /api/peer-list | admin-only paged list of every device ordered by ID, for the console; same parameters and response as `GET /api/peers`, plus `admission` and `online=true\|false` (last heartbeat less than 60 s old) |
 | GET | /api/audits/conn/{guid} | ours; admin-only: one connection with its events and its file, clipboard and alarm records, oldest first, at most 1000 (`truncated`); 404 unknown (docs/design-console-activity.md) |
 | GET | /api/peers/{id} | ours; admin-only: one device for the console's device page: the list fields, `created_at`, `admission_at`, `admission_by`, `signed_in` (user of the live owner login), `same_user_access`, `policy` (`name`, `policy_modified_at` reported by the device, `up_to_date`); 404 for an unknown ID |
-| GET | /api/peers/count/{platform} | admin-only peer count by platform |
-| GET | /api/peers/cpus | admin-only cpu count per peer |
+| GET | /api/overview | ours; admin-only dashboard counts, export state and server switches (docs/design-console-dashboard.md) |
 | POST | /api/peers/{id}/reset-key | admin-only: empties the device's registered key and owner, so its next registration sets a new key (rustdesk `docs/design-device-key-change.md`); 404 for an unknown ID |
 | POST | /api/peers/{id}/admission | admin-only: body `{"admission":"pending\|admitted\|rejected"}`; logged to the console log (iop 29-31); 404 for an unknown ID (rustdesk `docs/design-device-admission.md`) |
 | POST | /api/peers/{id}/admission-check | ours; admin-only: asks the admission webhook about a pending device now; `{"result": "admit\|reject\|pending\|<error>"}`; 404 unknown device, 503 no webhook, 409 not pending (`docs/admission-webhook.md`) |

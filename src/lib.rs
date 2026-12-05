@@ -50,9 +50,6 @@ use utils::AbRulesResponse;
 use utils::AbSharedAddRequest;
 use utils::AbSharedNameRequest;
 use utils::AddGoupRequest;
-use utils::CpuCount;
-use utils::PeersCountResponse;
-use utils::Platform;
 use utils::UpdateGoupRequest;
 use utils::{
     self, get_host::parse_public_url, AbPeer, AbPeersResponse, AbPersonal, AbSettingsResponse,
@@ -329,6 +326,7 @@ pub fn api_routes() -> (Vec<rocket::Route>, rocket_okapi::okapi::openapi3::OpenA
         audit_retention_get,
         audit_retention_put,
         audit_export_get,
+        overview,
         audit_export_settings_put,
         audit_export_start,
         audit_export_stop,
@@ -355,8 +353,6 @@ pub fn api_routes() -> (Vec<rocket::Route>, rocket_okapi::okapi::openapi3::OpenA
         peers,
         peer_list,
         peer_detail,
-        peers_count,
-        peers_cpus,
         viewers,
         strategies,
         strategy_get,
@@ -1150,6 +1146,34 @@ async fn audit_export_response(
     }))
 }
 
+/// # Dashboard overview
+///
+/// Admin only, ours (docs/design-console-dashboard.md). Device counts (total, online in the last
+/// 60 seconds, pending admission), connections with no end, alarms of the last 24 hours, the audit
+/// export state and lag, and the server switches set in the chart.
+#[openapi(tag = "audit")]
+#[get("/api/overview")]
+async fn overview(
+    state: &State<ApiState>,
+    export: &State<audit_export::AuditExport>,
+    webhook: &State<WebhookState>,
+    _user: AuthenticatedAdmin,
+) -> Result<Json<utils::Overview>, (Status, String)> {
+    let counts = state.overview_counts().await.ok_or((Status::InternalServerError, "cannot read the counts".to_string()))?;
+    let Json(exp) = audit_export_response(state, export).await?;
+    Ok(Json(utils::Overview {
+        counts,
+        export: utils::OverviewExport { state: exp.state, lag_secs: exp.lag_secs },
+        settings: utils::OverviewSettings {
+            device_admission: device_admission(),
+            admission_webhook: webhook.0.is_some(),
+            same_user_access: same_user_access(),
+            oauth2_create_user: state::oauth2_create_user(),
+            audit_export: exp.endpoint.is_some(),
+        },
+    }))
+}
+
 /// # Audit export
 ///
 /// Admin-only. Settings, state (`not_configured`, `stopped`, `sending`, `failing`), position, lag
@@ -1857,76 +1881,6 @@ async fn viewers(
         .await
         .map(|(total, data)| Json(utils::ViewerList { total, data }))
         .ok_or((Status::InternalServerError, "cannot read viewers".to_string()))
-}
-
-/// # Count Peers per platform
-///
-/// Admin-only. This function is an API endpoint that retrieves the count of peers per platform.
-/// It is tagged with "peer" for OpenAPI documentation.
-///
-/// ## Parameters
-///
-/// - `platform`: The platform to filter the peers by (windows, macos, linux, android or all). <br>
-///
-/// ## Returns
-///
-/// If successful, this function returns a `Json<PeersCountResponse>` object, which includes the total number of peers for the specified platform.  <br>
-#[openapi(tag = "peer")]
-#[get("/api/peers/count/<platform>", format = "application/json")]
-async fn peers_count(
-    state: &State<ApiState>,
-    _user: AuthenticatedAdmin,
-    platform: String,
-) -> Result<Json<PeersCountResponse>, status::NotFound<()>> {
-    let count = match platform.to_lowercase().as_str() {
-        "windows" => {
-            let count = state.get_peers_count(Platform::Windows).await;
-            log::debug!("peers_count: {:?}", count);
-            count
-        }
-        "mac" | "macos" => {
-            let count = state.get_peers_count(Platform::MacOS).await;
-            log::debug!("peers_count: {:?}", count);
-            count
-        }
-        "linux" => {
-            let count = state.get_peers_count(Platform::Linux).await;
-            log::debug!("peers_count: {:?}", count);
-            count
-        }
-        "android" => {
-            let count = state.get_peers_count(Platform::Android).await;
-            log::debug!("peers_count: {:?}", count);
-            count
-        }
-        "all" => {
-            let count = state.get_peers_count(Platform::All).await;
-            log::debug!("peers_count: {:?}", count);
-            count
-        }
-        _ => 0,
-    };
-    return Ok(Json(PeersCountResponse { total: count }));
-}
-
-/// # Get the List of cpus used by the peers
-///
-/// Admin-only. This function is an API endpoint that retrieves the count of cpus used by the peers.
-/// It is tagged with "peer" for OpenAPI documentation.
-///
-/// ## Parameters
-///
-/// ## Returns
-///
-/// If successful, this function returns a `Json<Vec<CpuCount>>` object, which includes the total number of cpus used by the peers.  <br>
-#[openapi(tag = "peer")]
-#[get("/api/peers/cpus", format = "application/json")]
-async fn peers_cpus(
-    state: &State<ApiState>,
-    _user: AuthenticatedAdmin,
-) -> Result<Json<Vec<CpuCount>>, status::NotFound<()>> {
-    let cpus = state.get_cpus_count().await;
-    return Ok(Json(cpus));
 }
 
 /// # Login Options
@@ -3909,6 +3863,45 @@ mod tests {
     }
 
     #[rocket::async_test]
+    async fn test_overview() {
+        let client = test_client().await;
+        let state = client.rocket().state::<ApiState>().unwrap();
+        for id in ["ov-on", "ov-pending", "ov-off"] {
+            state.test_register_device(id, "dXVpZA==").await;
+        }
+        state.test_exec_sql("UPDATE peer SET admission = 1").await;
+        state.test_exec_sql("UPDATE peer SET last_online = now()::text WHERE id = 'ov-on'").await;
+        state.test_exec_sql("UPDATE peer SET admission = 0 WHERE id = 'ov-pending'").await;
+        let admin = login_admin(&client).await;
+        let dev = r#""id":"ov-on","uuid":"dXVpZA==""#;
+        post_record(&client, "/api/audit/alarm", &format!(r#"{{{dev},"typ":1,"info":"{{}}","conn_id":1,"nonce":"ov-a1"}}"#)).await;
+        post_record(&client, "/api/audit/alarm", &format!(r#"{{{dev},"typ":1,"info":"{{}}","conn_id":1,"nonce":"ov-a2"}}"#)).await;
+        state.test_exec_sql("UPDATE audit_alarm SET created_at = now() - interval '25 hours' WHERE info::jsonb->>'nonce' = 'ov-a2'").await;
+        post_record(&client, "/api/audit/conn", &format!(r#"{{{dev},"conn_id":1,"session_id":1,"nonce":"ov-c1","ip":"203.0.113.1","action":"new"}}"#)).await;
+        post_record(&client, "/api/audit/conn", &format!(r#"{{{dev},"conn_id":2,"session_id":2,"nonce":"ov-c2","ip":"203.0.113.2","action":"new"}}"#)).await;
+        post_record(&client, "/api/audit/conn", &format!(r#"{{{dev},"conn_id":2,"session_id":2,"nonce":"ov-c3","action":"close"}}"#)).await;
+
+        let (status, b) = get_json(&client, &admin, "/api/overview").await;
+        assert_eq!(status, Status::Ok, "{b}");
+        assert_eq!(b["devices"]["total"], 3, "{b}");
+        assert_eq!(b["devices"]["online"], 1, "{b}");
+        assert_eq!(b["devices"]["pending"], 1, "{b}");
+        assert_eq!(b["connections_active"], 1, "{b}");
+        assert_eq!(b["alarms_24h"], 1, "{b}");
+        let (_, list) = get_json(&client, &admin, "/api/peer-list?current=1&pageSize=1&online=true").await;
+        assert_eq!(b["devices"]["online"], list["total"], "same rule as the device list");
+        assert_eq!(b["export"]["state"], "not_configured");
+        assert_eq!(b["settings"]["audit_export"], false);
+        assert_eq!(b["settings"]["device_admission"], device_admission());
+        assert_eq!(b["settings"]["same_user_access"], same_user_access());
+        assert_eq!(b["settings"]["admission_webhook"], false);
+        assert_eq!(b["settings"]["oauth2_create_user"], state::oauth2_create_user());
+
+        let (user, _) = create_user_and_login(&client, &admin, "ov-user").await;
+        assert_eq!(get_json(&client, &user, "/api/overview").await.0, Status::Unauthorized);
+    }
+
+    #[rocket::async_test]
     async fn test_audit_conn_detail() {
         let client = test_client().await;
         let state = client.rocket().state::<ApiState>().unwrap();
@@ -4347,48 +4340,6 @@ mod tests {
         assert!(resp.status() == Status::Ok || resp.status() == Status::NotFound);
     }
 
-    #[rocket::async_test]
-    async fn test_peers_count() {
-        let client = test_client().await;
-        let token = login_admin(&client).await;
-        let resp = client
-            .get("/api/peers/count/all")
-            .header(ContentType::JSON)
-            .header(auth_header(&token))
-            .dispatch()
-            .await;
-        assert_eq!(resp.status(), Status::Ok);
-        let body: serde_json::Value = resp.into_json().await.unwrap();
-        assert!(body["total"].as_u64().is_some());
-    }
-
-    #[rocket::async_test]
-    async fn test_peers_count_by_platform() {
-        let client = test_client().await;
-        let token = login_admin(&client).await;
-        for platform in &["windows", "macos", "linux", "android"] {
-            let resp = client
-                .get(format!("/api/peers/count/{}", platform))
-                .header(ContentType::JSON)
-                .header(auth_header(&token))
-                .dispatch()
-                .await;
-            assert_eq!(resp.status(), Status::Ok);
-        }
-    }
-
-    #[rocket::async_test]
-    async fn test_peers_cpus() {
-        let client = test_client().await;
-        let token = login_admin(&client).await;
-        let resp = client
-            .get("/api/peers/cpus")
-            .header(ContentType::JSON)
-            .header(auth_header(&token))
-            .dispatch()
-            .await;
-        assert_eq!(resp.status(), Status::Ok);
-    }
 
     async fn get_json(client: &Client, token: &str, uri: &str) -> (Status, serde_json::Value) {
         let resp = client.get(uri.to_string()).header(ContentType::JSON).header(auth_header(token)).dispatch().await;
@@ -4543,17 +4494,6 @@ mod tests {
             assert_eq!(body["total"], 1);
         }
         assert_eq!(get_json(&client, &user, "/api/user-list").await.0, Status::Unauthorized);
-    }
-
-    #[rocket::async_test]
-    async fn test_peer_statistics_are_admin_only() {
-        let client = test_client().await;
-        let admin = login_admin(&client).await;
-        let (user, _) = create_user_and_login(&client, &admin, "statsuser").await;
-        for uri in ["/api/peers/count/all", "/api/peers/cpus"] {
-            assert_eq!(get_json(&client, &user, uri).await.0, Status::Unauthorized, "{uri}");
-            assert_eq!(get_json(&client, &admin, uri).await.0, Status::Ok, "{uri}");
-        }
     }
 
     #[rocket::async_test]

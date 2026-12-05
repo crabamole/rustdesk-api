@@ -31,7 +31,7 @@ use oauth2::oauth_provider::OAuthProvider;
 
 use tokio::sync::RwLock;
 use utils::{
-    Admission, AbPeer, AbRule, AbTag, AddUserRequest, AddressBook, CpuCount, Group, HeartbeatResponse, OidcState, Peer, Platform,
+    Admission, AbPeer, AbRule, AbTag, AddUserRequest, AddressBook, Group, HeartbeatResponse, OidcState, Peer,
     StrategyPush, StrategySummary, Token, UpdateUserRequest, UserListResponse,
 };
 
@@ -629,12 +629,8 @@ impl ApiState {
         self.db.add_ab_rule(rule).await
     }
 
-    pub async fn get_peers_count(&self, platform: Platform) -> u32 {
-        self.db.get_peers_count(platform).await
-    }
-
-    pub async fn get_cpus_count(&self) -> Vec<CpuCount> {
-        self.db.get_cpus_count().await
+    pub async fn overview_counts(&self) -> Option<utils::OverviewCounts> {
+        self.db.overview_counts().await
     }
 
     pub async fn create_group(&self, name: &str, team: &str, note: &str) -> Option<()> {
@@ -1741,19 +1737,6 @@ mod tests {
         let (total, peers) = state.get_peers(None, None, None, None, 0, 100).await.unwrap();
         assert_eq!(total, 0);
         assert!(peers.is_empty());
-    }
-
-    #[tokio::test]
-    async fn get_peers_count() {
-        let state = test_state().await;
-        assert_eq!(state.get_peers_count(Platform::All).await, 0);
-    }
-
-    #[tokio::test]
-    async fn get_cpus_count() {
-        let state = test_state().await;
-        let cpus = state.get_cpus_count().await;
-        assert!(cpus.is_empty());
     }
 
     #[tokio::test]

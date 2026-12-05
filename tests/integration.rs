@@ -690,36 +690,6 @@ async fn test_peers_list() {
 }
 
 #[rocket::async_test]
-async fn test_peers_count() {
-    let (client, _dir) = test_client().await;
-    let token = login_admin(&client).await;
-    for platform in &["all", "windows", "mac", "linux", "android", "unknown"] {
-        let resp = client
-            .get(format!("/api/peers/count/{}", platform))
-            .header(ContentType::JSON)
-            .header(auth_header(&token))
-            .dispatch()
-            .await;
-        assert_eq!(resp.status(), Status::Ok);
-        let body: Value = resp.into_json().await.unwrap();
-        assert!(body["total"].as_u64().is_some());
-    }
-}
-
-#[rocket::async_test]
-async fn test_peers_cpus() {
-    let (client, _dir) = test_client().await;
-    let token = login_admin(&client).await;
-    let resp = client
-        .get("/api/peers/cpus")
-        .header(ContentType::JSON)
-        .header(auth_header(&token))
-        .dispatch()
-        .await;
-    assert_eq!(resp.status(), Status::Ok);
-}
-
-#[rocket::async_test]
 async fn test_ab_personal() {
     let (client, _dir) = test_client().await;
     let token = login_admin(&client).await;

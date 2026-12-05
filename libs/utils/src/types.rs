@@ -576,6 +576,55 @@ pub struct ViewerDevice {
     pub last_seen: i64,
 }
 
+/// Device, connection and alarm counts of the dashboard.
+#[derive(Serialize, Debug, JsonSchema)]
+pub struct OverviewCounts {
+    pub devices: OverviewDevices,
+    /// Connection records with no end time.
+    pub connections_active: i64,
+    /// Alarm records of the last 24 hours.
+    pub alarms_24h: i64,
+}
+
+#[derive(Serialize, Debug, JsonSchema)]
+pub struct OverviewDevices {
+    pub total: i64,
+    /// Seen in the last 60 seconds, the rule of the device list's `online` filter.
+    pub online: i64,
+    /// Waiting for admission (`admission = 0`).
+    pub pending: i64,
+}
+
+#[derive(Serialize, Debug, JsonSchema)]
+pub struct OverviewExport {
+    /// `not_configured`, `stopped`, `sending` or `failing`.
+    pub state: String,
+    pub lag_secs: Option<i64>,
+}
+
+/// Server switches set in the chart; read-only.
+#[derive(Serialize, Debug, JsonSchema)]
+pub struct OverviewSettings {
+    /// `DEVICE_ADMISSION=Y`.
+    pub device_admission: bool,
+    /// `ADMISSION_WEBHOOK_URL` set (with device admission on).
+    pub admission_webhook: bool,
+    /// `SAME_USER_ACCESS=Y`.
+    pub same_user_access: bool,
+    /// `OAUTH2_CREATE_USER=1`.
+    pub oauth2_create_user: bool,
+    /// `AUDIT_EXPORT_ENDPOINT` set.
+    pub audit_export: bool,
+}
+
+#[derive(Serialize, Debug, JsonSchema)]
+pub struct Overview {
+    #[serde(flatten)]
+    pub counts: OverviewCounts,
+    pub export: OverviewExport,
+    pub settings: OverviewSettings,
+}
+
 #[derive(Serialize, Debug, JsonSchema)]
 pub struct ViewerList {
     pub total: i64,
@@ -1093,10 +1142,6 @@ pub struct PeersResponse {
     pub data: Vec<Peer>,
 }
 
-#[derive(Serialize, Deserialize, Clone, JsonSchema)]
-pub struct PeersCountResponse {
-    pub total: u32,
-}
 #[derive(Serialize, Deserialize, Clone, JsonSchema, Debug, Default)]
 pub struct PeerInfo {
     pub cpu: Option<String>,
@@ -1198,16 +1243,6 @@ pub struct AbRuleAddRequest {
 #[derive(Serialize, Deserialize, Clone, JsonSchema)]
 pub struct AbRuleDeleteRequest {
     pub guid: String, // rule guid
-}
-
-pub enum Platform {
-    Windows,MacOS,Linux,Android,All
-}
-
-#[derive(Serialize, Deserialize, Clone, JsonSchema)]
-pub struct CpuCount {
-    pub cpu: String,
-    pub total: u32,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, JsonSchema)]

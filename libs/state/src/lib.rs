@@ -33,3 +33,8 @@ pub use database::export::{ExportLock, ExportRow, APPLICATION_NAME};
 pub use bearer::{AuthenticatedUser, AuthenticatedAdmin};
 
 pub mod types;
+
+/// `OAUTH2_CREATE_USER=1`: users created at their first OIDC login are active.
+pub fn oauth2_create_user() -> bool {
+    std::env::var("OAUTH2_CREATE_USER").unwrap_or_default() == "1"
+}

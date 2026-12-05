@@ -28,11 +28,9 @@ use utils::Admission;
 use utils::AbPeer;
 use utils::AbRule;
 use utils::AbTag;
-use utils::CpuCount;
 use utils::Group;
 use utils::OidcState;
 use utils::Peer;
-use utils::Platform;
 use utils::StrategySummary;
 use utils::UpdateUserRequest;
 use utils::UserListResponse;
@@ -661,7 +659,7 @@ impl Database {
     }
 
     async fn create_oidc_user(&self, sub: &str, name: &str, email: Option<&str>) {
-        let active: i16 = if env::var("OAUTH2_CREATE_USER").unwrap_or_default() == "1" { 1 } else { 0 };
+        let active: i16 = if crate::oauth2_create_user() { 1 } else { 0 };
         let user_guid = Uuid::new_v4().as_bytes().to_vec();
         let inserted = sqlx::query(
             "INSERT INTO \"user\"(guid, grp, team, status, role, name, email, oidc_sub) \
@@ -1307,6 +1305,22 @@ impl Database {
     /// One page of peers ordered by ID; `q` is a substring of the ID or the reported hostname.
     /// With `owner`, only devices whose owner session is live and belongs to that active user.
     /// With `online`, only devices whose last heartbeat is (or is not) less than 60 s old.
+    /// Dashboard counts in one query; online uses the rule of `get_peers`.
+    pub async fn overview_counts(&self) -> Option<utils::OverviewCounts> {
+        let (total, online, pending, connections_active, alarms_24h): (i64, i64, i64, i64, i64) = sqlx::query_as(
+            "SELECT (SELECT count(*) FROM peer), \
+                    (SELECT count(*) FROM peer WHERE COALESCE(NULLIF(last_online, '')::timestamptz > now() - interval '60 seconds', false)), \
+                    (SELECT count(*) FROM peer WHERE admission = 0), \
+                    (SELECT count(*) FROM audit_conn_state WHERE end_time IS NULL), \
+                    (SELECT count(*) FROM audit_alarm WHERE created_at > now() - interval '24 hours')",
+        )
+        .fetch_one(&self.pool)
+        .await
+        .map_err(|e| log::error!("overview_counts: {e}"))
+        .ok()?;
+        Some(utils::OverviewCounts { devices: utils::OverviewDevices { total, online, pending }, connections_active, alarms_24h })
+    }
+
     pub async fn get_peers(&self, owner: Option<&[u8]>, q: Option<&str>, status: Option<i16>, admission: Option<i16>, online: Option<bool>, offset: i64, limit: i64) -> Option<(i64, Vec<Peer>)> {
         const WHERE: &str = "WHERE ($1::text IS NULL OR id ILIKE $1 \
                OR COALESCE(NULLIF(info, ''), '{}')::jsonb->>'hostname' ILIKE $1) \
@@ -1654,52 +1668,6 @@ impl Database {
             return None;
         }
         Some(())
-    }
-
-    pub async fn get_peers_count(&self, platform: Platform) -> u32 {
-        let filter = match platform {
-            Platform::Windows => "windows%",
-            // "<distro> / Linux <version>": the distro id varies, so match
-            // the long OS version after the separator.
-            Platform::Linux => "% / linux%",
-            Platform::MacOS => "macos%",
-            Platform::Android => "android%",
-            Platform::All => "%",
-            _ => "unknown%",
-        };
-
-        let sql = "SELECT COUNT(*) as count FROM peer WHERE info::json->>'os' ILIKE $1";
-
-        let res = sqlx::query(sql)
-            .bind(filter)
-            .fetch_one(&self.pool)
-            .await
-            .ok();
-        if res.is_none() {
-            return 0;
-        }
-        let res = res.unwrap();
-        res.try_get::<i64, _>("count").unwrap_or(0) as u32
-    }
-
-    pub async fn get_cpus_count(&self) -> Vec<CpuCount> {
-        let sql = "SELECT COALESCE(trim(info::json->>'cpu'),'unknown') as cpu, \
-             COUNT(*) AS machine_count FROM peer GROUP BY cpu";
-
-        let res = sqlx::query(sql).fetch_all(&self.pool).await.ok();
-        if res.is_none() {
-            return Vec::new();
-        }
-        let res = res.unwrap();
-        let mut cpu_counts = Vec::new();
-        for row in res {
-            let cpu = row
-                .try_get::<String, _>("cpu")
-                .unwrap_or_else(|_| "unknown".to_string());
-            let total = row.try_get::<i64, _>("machine_count").unwrap_or(0) as u32;
-            cpu_counts.push(CpuCount { cpu, total });
-        }
-        cpu_counts
     }
 
     pub async fn get_group(&self, guid: &str) -> Option<Group> {
@@ -4359,32 +4327,6 @@ mod tests {
             .await
             .unwrap();
     }
-
-    // The client reports os as "<distribution_id> / <long_os_version>"
-    // (rustdesk src/common.rs). On Linux distribution_id is the distro name,
-    // so Linux cannot be matched by prefix.
-    db_test!(get_peers_count_by_platform, |db| {
-        insert_peer_with_os(&db, "p-ubuntu", "ubuntu / Linux 26.04 Ubuntu").await;
-        insert_peer_with_os(&db, "p-debian", "debian / Linux 12 Debian").await;
-        insert_peer_with_os(&db, "p-win", "windows / Windows 10 Pro").await;
-        insert_peer_with_os(&db, "p-mac", "macos / macOS 15.0 Sequoia").await;
-        insert_peer_with_os(&db, "p-android", "android / Android 14").await;
-        assert_eq!(db.get_peers_count(Platform::Linux).await, 2);
-        assert_eq!(db.get_peers_count(Platform::Windows).await, 1);
-        assert_eq!(db.get_peers_count(Platform::MacOS).await, 1);
-        assert_eq!(db.get_peers_count(Platform::Android).await, 1);
-        assert_eq!(db.get_peers_count(Platform::All).await, 5);
-    });
-
-    db_test!(get_peers_count_empty, |db| {
-        let count = db.get_peers_count(Platform::All).await;
-        assert_eq!(count, 0);
-    });
-
-    db_test!(get_cpus_count_empty, |db| {
-        let cpus = db.get_cpus_count().await;
-        assert!(cpus.is_empty());
-    });
 
     async fn insert_peer(db: &Database, id: &str, status: i16, hostname: &str) {
         let guid = Uuid::new_v4();
