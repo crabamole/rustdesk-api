@@ -15,10 +15,10 @@ This website use:
             </button>
         </div>
         <Toolbar>
-            <Input v-model="deviceFilter" type="text" class="w-full max-w-xs"
-                :placeholder="activeTab === 'login' ? 'Filter by user' : activeTab === 'console' ? 'Filter by operator' : activeTab === 'conn' ? 'Device ID or name' : 'Filter by device'" />
+            <Input v-if="hasDevice" v-model="deviceFilter" type="text" class="w-full max-w-xs"
+                :placeholder="activeTab === 'conn' ? 'Device ID or name' : 'Filter by device'" />
+            <Input v-model="userFilter" type="text" class="w-40" placeholder="User" data-testid="audit-filter-user" />
             <template v-if="activeTab === 'conn'">
-                <Input v-model="userFilter" type="text" class="w-40" placeholder="User" data-testid="audit-filter-user" />
                 <Input v-model="viewerFilter" type="text" class="w-48" placeholder="Viewer ID, name or IP" data-testid="audit-filter-viewer" />
                 <label class="flex items-center gap-1 text-xs text-muted">From
                     <Input v-model="fromInput" type="datetime-local" data-testid="audit-filter-from" /></label>
@@ -178,6 +178,7 @@ const COLUMNS: Record<Kind, Col<any>[]> = {
     alarm: [col('time', 'Time'), col('alarm-device', 'Device'), col('user', 'User'), col('alarm-type', 'Type'), col('alarm-detail', 'Details'), col('conn', 'Connection')],
 };
 const columns = computed(() => COLUMNS[activeTab.value]);
+const hasDevice = computed(() => activeTab.value !== 'login' && activeTab.value !== 'console');
 
 function setKind(kind: Kind): void {
     activeTab.value = kind;
@@ -187,8 +188,8 @@ function setKind(kind: Kind): void {
 function syncQuery(): void {
     const q: Record<string, string> = { kind: activeTab.value };
     if (deviceFilter.value) q.device = deviceFilter.value;
+    if (userFilter.value) q.user = userFilter.value;
     if (activeTab.value === 'conn') {
-        if (userFilter.value) q.user = userFilter.value;
         if (viewerFilter.value) q.viewer = viewerFilter.value;
         if (connType.value !== '') q.conn_type = String(connType.value);
         const f = toSeconds(fromInput.value), t = toSeconds(toInput.value);
@@ -221,32 +222,33 @@ function load(): void {
     const id = ++requestId;
     message.value = '';
     const pattern = likePattern(deviceFilter.value);
+    const user = likePattern(userFilter.value);
     if (activeTab.value === 'conn') {
         listAuditConns(current.value, PAGE_SIZE, {
             device: pattern, connType: connType.value === '' ? undefined : Number(connType.value),
-            user: likePattern(userFilter.value), viewer: likePattern(viewerFilter.value),
+            user, viewer: likePattern(viewerFilter.value),
             from: toSeconds(fromInput.value), to: toSeconds(toInput.value),
         })
             .then((r) => { if (id === requestId) { connRows.value = r.data; total.value = r.total; loading.value = false; } })
             .catch((error) => { if (id === requestId) fail(error); });
     } else if (activeTab.value === 'file') {
-        api().auditsFile(current.value, PAGE_SIZE, undefined, pattern)
+        api().auditsFile(current.value, PAGE_SIZE, undefined, pattern, user)
             .then((r) => { if (id === requestId) { fileRows.value = r.data.data; total.value = r.data.total; loading.value = false; } })
             .catch((error) => { if (id === requestId) fail(error); });
     } else if (activeTab.value === 'clipboard') {
-        api().auditsClipboard(current.value, PAGE_SIZE, undefined, pattern)
+        api().auditsClipboard(current.value, PAGE_SIZE, undefined, pattern, user)
             .then((r) => { if (id === requestId) { clipboardRows.value = r.data.data; total.value = r.data.total; loading.value = false; } })
             .catch((error) => { if (id === requestId) fail(error); });
     } else if (activeTab.value === 'login') {
-        api().auditsLogin(current.value, PAGE_SIZE, undefined, pattern, outcome.value || undefined)
+        api().auditsLogin(current.value, PAGE_SIZE, undefined, user, outcome.value || undefined)
             .then((r) => { if (id === requestId) { loginRows.value = r.data.data; total.value = r.data.total; loading.value = false; } })
             .catch((error) => { if (id === requestId) fail(error); });
     } else if (activeTab.value === 'console') {
-        api().auditsConsole(current.value, PAGE_SIZE, undefined, pattern)
+        api().auditsConsole(current.value, PAGE_SIZE, undefined, user)
             .then((r) => { if (id === requestId) { consoleRows.value = r.data.data; total.value = r.data.total; loading.value = false; } })
             .catch((error) => { if (id === requestId) fail(error); });
     } else {
-        api().auditsAlarm(current.value, PAGE_SIZE, undefined, pattern)
+        api().auditsAlarm(current.value, PAGE_SIZE, undefined, pattern, user)
             .then((r) => { if (id === requestId) { alarmRows.value = r.data.data; total.value = r.data.total; loading.value = false; } })
             .catch((error) => { if (id === requestId) fail(error); });
     }

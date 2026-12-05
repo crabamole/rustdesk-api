@@ -1186,7 +1186,7 @@
           "audit"
         ],
         "summary": "File transfer audit log",
-        "description": "Pro-compatible (`audits.py file`): newest first; `remote` is an SQL LIKE pattern.",
+        "description": "Pro-compatible (`audits.py file`): newest first; `remote` is an SQL LIKE pattern. Ours: `user` is an SQL LIKE pattern on the name of the record's user.",
         "operationId": "audits_file",
         "parameters": [
           {
@@ -1217,6 +1217,14 @@
           },
           {
             "name": "remote",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          {
+            "name": "user",
             "in": "query",
             "schema": {
               "type": "string",
@@ -1259,7 +1267,7 @@
           "audit"
         ],
         "summary": "Security alarm audit log",
-        "description": "Pro-compatible (`audits.py alarm`): newest first; `device` is an SQL LIKE pattern.",
+        "description": "Pro-compatible (`audits.py alarm`): newest first; `device` is an SQL LIKE pattern. Ours: `user` is an SQL LIKE pattern on the name of the record's user.",
         "operationId": "audits_alarm",
         "parameters": [
           {
@@ -1290,6 +1298,14 @@
           },
           {
             "name": "device",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          {
+            "name": "user",
             "in": "query",
             "schema": {
               "type": "string",
@@ -1332,7 +1348,7 @@
           "audit"
         ],
         "summary": "Clipboard text audit log",
-        "description": "Not in RustDesk Pro (audit-api-spec.md §15): newest first; `remote` is an SQL LIKE pattern.",
+        "description": "Not in RustDesk Pro (audit-api-spec.md §15): newest first; `remote` is an SQL LIKE pattern. Ours: `user` is an SQL LIKE pattern on the name of the record's user.",
         "operationId": "audits_clipboard",
         "parameters": [
           {
@@ -1363,6 +1379,14 @@
           },
           {
             "name": "remote",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          {
+            "name": "user",
             "in": "query",
             "schema": {
               "type": "string",

@@ -16,6 +16,10 @@ This website use:
         </Toolbar>
         <DataTable :columns="columns" :rows="list.items.value" :row-key="(u: UserListResponse) => u.guid" :loading="loading"
             :error="error" empty="No users" testid="users-table">
+            <template #cell-name="{ row }">
+                <RouterLink :to="{ name: 'audit', query: { kind: 'conn', user: row.name } }" class="text-accent hover:underline"
+                    data-testid="user-audit-link">{{ row.name }}</RouterLink>
+            </template>
             <template #cell-status="{ row }">
                 <Badge :tone="row.status == 1 ? 'ok' : 'idle'">{{ row.status == 1 ? 'Active' : 'Inactive' }}</Badge>
             </template>

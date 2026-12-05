@@ -755,16 +755,17 @@ export const AuditApiAxiosParamCreator = function (configuration?: Configuration
             };
         },
         /**
-         * Pro-compatible (`audits.py alarm`): newest first; `device` is an SQL LIKE pattern.
+         * Pro-compatible (`audits.py alarm`): newest first; `device` is an SQL LIKE pattern. Ours: `user` is an SQL LIKE pattern on the name of the record's user.
          * @summary Security alarm audit log
          * @param {number} [current] 
          * @param {number} [page_size] 
          * @param {string} [created_at] 
          * @param {string} [device] 
+         * @param {string} [user] 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        auditsAlarm: async (current?: number, page_size?: number, created_at?: string, device?: string, options: AxiosRequestConfig = {}): Promise<RequestArgs> => {
+        auditsAlarm: async (current?: number, page_size?: number, created_at?: string, device?: string, user?: string, options: AxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/api/audits/alarm`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, 'https://example.com');
@@ -801,6 +802,10 @@ export const AuditApiAxiosParamCreator = function (configuration?: Configuration
                 localVarQueryParameter['device'] = device;
             }
 
+            if (user !== undefined) {
+                localVarQueryParameter['user'] = user;
+            }
+
             const query = new URLSearchParams(localVarUrlObj.search);
             for (const key in localVarQueryParameter) {
                 query.set(key, localVarQueryParameter[key]);
@@ -818,16 +823,17 @@ export const AuditApiAxiosParamCreator = function (configuration?: Configuration
             };
         },
         /**
-         * Not in RustDesk Pro (audit-api-spec.md §15): newest first; `remote` is an SQL LIKE pattern.
+         * Not in RustDesk Pro (audit-api-spec.md §15): newest first; `remote` is an SQL LIKE pattern. Ours: `user` is an SQL LIKE pattern on the name of the record's user.
          * @summary Clipboard text audit log
          * @param {number} [current] 
          * @param {number} [page_size] 
          * @param {string} [created_at] 
          * @param {string} [remote] 
+         * @param {string} [user] 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        auditsClipboard: async (current?: number, page_size?: number, created_at?: string, remote?: string, options: AxiosRequestConfig = {}): Promise<RequestArgs> => {
+        auditsClipboard: async (current?: number, page_size?: number, created_at?: string, remote?: string, user?: string, options: AxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/api/audits/clipboard`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, 'https://example.com');
@@ -862,6 +868,10 @@ export const AuditApiAxiosParamCreator = function (configuration?: Configuration
 
             if (remote !== undefined) {
                 localVarQueryParameter['remote'] = remote;
+            }
+
+            if (user !== undefined) {
+                localVarQueryParameter['user'] = user;
             }
 
             const query = new URLSearchParams(localVarUrlObj.search);
@@ -1130,16 +1140,17 @@ export const AuditApiAxiosParamCreator = function (configuration?: Configuration
             };
         },
         /**
-         * Pro-compatible (`audits.py file`): newest first; `remote` is an SQL LIKE pattern.
+         * Pro-compatible (`audits.py file`): newest first; `remote` is an SQL LIKE pattern. Ours: `user` is an SQL LIKE pattern on the name of the record's user.
          * @summary File transfer audit log
          * @param {number} [current] 
          * @param {number} [page_size] 
          * @param {string} [created_at] 
          * @param {string} [remote] 
+         * @param {string} [user] 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        auditsFile: async (current?: number, page_size?: number, created_at?: string, remote?: string, options: AxiosRequestConfig = {}): Promise<RequestArgs> => {
+        auditsFile: async (current?: number, page_size?: number, created_at?: string, remote?: string, user?: string, options: AxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/api/audits/file`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, 'https://example.com');
@@ -1174,6 +1185,10 @@ export const AuditApiAxiosParamCreator = function (configuration?: Configuration
 
             if (remote !== undefined) {
                 localVarQueryParameter['remote'] = remote;
+            }
+
+            if (user !== undefined) {
+                localVarQueryParameter['user'] = user;
             }
 
             const query = new URLSearchParams(localVarUrlObj.search);
@@ -1472,34 +1487,36 @@ export const AuditApiFp = function(configuration?: Configuration) {
             };
         },
         /**
-         * Pro-compatible (`audits.py alarm`): newest first; `device` is an SQL LIKE pattern.
+         * Pro-compatible (`audits.py alarm`): newest first; `device` is an SQL LIKE pattern. Ours: `user` is an SQL LIKE pattern on the name of the record's user.
          * @summary Security alarm audit log
          * @param {number} [current] 
          * @param {number} [page_size] 
          * @param {string} [created_at] 
          * @param {string} [device] 
+         * @param {string} [user] 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async auditsAlarm(current?: number, page_size?: number, created_at?: string, device?: string, options?: AxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => Promise<AxiosResponse<AuditPageForAuditAlarmLog>>> {
-            const localVarAxiosArgs = await AuditApiAxiosParamCreator(configuration).auditsAlarm(current, page_size, created_at, device, options);
+        async auditsAlarm(current?: number, page_size?: number, created_at?: string, device?: string, user?: string, options?: AxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => Promise<AxiosResponse<AuditPageForAuditAlarmLog>>> {
+            const localVarAxiosArgs = await AuditApiAxiosParamCreator(configuration).auditsAlarm(current, page_size, created_at, device, user, options);
             return (axios: AxiosInstance = globalAxios, basePath: string = BASE_PATH) => {
                 const axiosRequestArgs :AxiosRequestConfig = {...localVarAxiosArgs.options, url: basePath + localVarAxiosArgs.url};
                 return axios.request(axiosRequestArgs);
             };
         },
         /**
-         * Not in RustDesk Pro (audit-api-spec.md §15): newest first; `remote` is an SQL LIKE pattern.
+         * Not in RustDesk Pro (audit-api-spec.md §15): newest first; `remote` is an SQL LIKE pattern. Ours: `user` is an SQL LIKE pattern on the name of the record's user.
          * @summary Clipboard text audit log
          * @param {number} [current] 
          * @param {number} [page_size] 
          * @param {string} [created_at] 
          * @param {string} [remote] 
+         * @param {string} [user] 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async auditsClipboard(current?: number, page_size?: number, created_at?: string, remote?: string, options?: AxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => Promise<AxiosResponse<AuditPageForAuditClipboardLog>>> {
-            const localVarAxiosArgs = await AuditApiAxiosParamCreator(configuration).auditsClipboard(current, page_size, created_at, remote, options);
+        async auditsClipboard(current?: number, page_size?: number, created_at?: string, remote?: string, user?: string, options?: AxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => Promise<AxiosResponse<AuditPageForAuditClipboardLog>>> {
+            const localVarAxiosArgs = await AuditApiAxiosParamCreator(configuration).auditsClipboard(current, page_size, created_at, remote, user, options);
             return (axios: AxiosInstance = globalAxios, basePath: string = BASE_PATH) => {
                 const axiosRequestArgs :AxiosRequestConfig = {...localVarAxiosArgs.options, url: basePath + localVarAxiosArgs.url};
                 return axios.request(axiosRequestArgs);
@@ -1573,17 +1590,18 @@ export const AuditApiFp = function(configuration?: Configuration) {
             };
         },
         /**
-         * Pro-compatible (`audits.py file`): newest first; `remote` is an SQL LIKE pattern.
+         * Pro-compatible (`audits.py file`): newest first; `remote` is an SQL LIKE pattern. Ours: `user` is an SQL LIKE pattern on the name of the record's user.
          * @summary File transfer audit log
          * @param {number} [current] 
          * @param {number} [page_size] 
          * @param {string} [created_at] 
          * @param {string} [remote] 
+         * @param {string} [user] 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async auditsFile(current?: number, page_size?: number, created_at?: string, remote?: string, options?: AxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => Promise<AxiosResponse<AuditPageForAuditFileLog>>> {
-            const localVarAxiosArgs = await AuditApiAxiosParamCreator(configuration).auditsFile(current, page_size, created_at, remote, options);
+        async auditsFile(current?: number, page_size?: number, created_at?: string, remote?: string, user?: string, options?: AxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => Promise<AxiosResponse<AuditPageForAuditFileLog>>> {
+            const localVarAxiosArgs = await AuditApiAxiosParamCreator(configuration).auditsFile(current, page_size, created_at, remote, user, options);
             return (axios: AxiosInstance = globalAxios, basePath: string = BASE_PATH) => {
                 const axiosRequestArgs :AxiosRequestConfig = {...localVarAxiosArgs.options, url: basePath + localVarAxiosArgs.url};
                 return axios.request(axiosRequestArgs);
@@ -1759,30 +1777,32 @@ export const AuditApiFactory = function (configuration?: Configuration, basePath
             return AuditApiFp(configuration).auditRetentionPut(body, options).then((request) => request(axios, basePath));
         },
         /**
-         * Pro-compatible (`audits.py alarm`): newest first; `device` is an SQL LIKE pattern.
+         * Pro-compatible (`audits.py alarm`): newest first; `device` is an SQL LIKE pattern. Ours: `user` is an SQL LIKE pattern on the name of the record's user.
          * @summary Security alarm audit log
          * @param {number} [current] 
          * @param {number} [page_size] 
          * @param {string} [created_at] 
          * @param {string} [device] 
+         * @param {string} [user] 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async auditsAlarm(current?: number, page_size?: number, created_at?: string, device?: string, options?: AxiosRequestConfig): Promise<AxiosResponse<AuditPageForAuditAlarmLog>> {
-            return AuditApiFp(configuration).auditsAlarm(current, page_size, created_at, device, options).then((request) => request(axios, basePath));
+        async auditsAlarm(current?: number, page_size?: number, created_at?: string, device?: string, user?: string, options?: AxiosRequestConfig): Promise<AxiosResponse<AuditPageForAuditAlarmLog>> {
+            return AuditApiFp(configuration).auditsAlarm(current, page_size, created_at, device, user, options).then((request) => request(axios, basePath));
         },
         /**
-         * Not in RustDesk Pro (audit-api-spec.md §15): newest first; `remote` is an SQL LIKE pattern.
+         * Not in RustDesk Pro (audit-api-spec.md §15): newest first; `remote` is an SQL LIKE pattern. Ours: `user` is an SQL LIKE pattern on the name of the record's user.
          * @summary Clipboard text audit log
          * @param {number} [current] 
          * @param {number} [page_size] 
          * @param {string} [created_at] 
          * @param {string} [remote] 
+         * @param {string} [user] 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async auditsClipboard(current?: number, page_size?: number, created_at?: string, remote?: string, options?: AxiosRequestConfig): Promise<AxiosResponse<AuditPageForAuditClipboardLog>> {
-            return AuditApiFp(configuration).auditsClipboard(current, page_size, created_at, remote, options).then((request) => request(axios, basePath));
+        async auditsClipboard(current?: number, page_size?: number, created_at?: string, remote?: string, user?: string, options?: AxiosRequestConfig): Promise<AxiosResponse<AuditPageForAuditClipboardLog>> {
+            return AuditApiFp(configuration).auditsClipboard(current, page_size, created_at, remote, user, options).then((request) => request(axios, basePath));
         },
         /**
          * Pro-compatible (`audits.py conn`): newest first; `remote` matches the device ID or hostname (LIKE); ours: `user`, `viewer` (LIKE), `from`/`to` (Unix seconds, connections open in that range).
@@ -1836,17 +1856,18 @@ export const AuditApiFactory = function (configuration?: Configuration, basePath
             return AuditApiFp(configuration).auditsConsole(current, page_size, created_at, operator, options).then((request) => request(axios, basePath));
         },
         /**
-         * Pro-compatible (`audits.py file`): newest first; `remote` is an SQL LIKE pattern.
+         * Pro-compatible (`audits.py file`): newest first; `remote` is an SQL LIKE pattern. Ours: `user` is an SQL LIKE pattern on the name of the record's user.
          * @summary File transfer audit log
          * @param {number} [current] 
          * @param {number} [page_size] 
          * @param {string} [created_at] 
          * @param {string} [remote] 
+         * @param {string} [user] 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async auditsFile(current?: number, page_size?: number, created_at?: string, remote?: string, options?: AxiosRequestConfig): Promise<AxiosResponse<AuditPageForAuditFileLog>> {
-            return AuditApiFp(configuration).auditsFile(current, page_size, created_at, remote, options).then((request) => request(axios, basePath));
+        async auditsFile(current?: number, page_size?: number, created_at?: string, remote?: string, user?: string, options?: AxiosRequestConfig): Promise<AxiosResponse<AuditPageForAuditFileLog>> {
+            return AuditApiFp(configuration).auditsFile(current, page_size, created_at, remote, user, options).then((request) => request(axios, basePath));
         },
         /**
          * One row per OIDC login that reached the callback, newest first. `user` is an SQL LIKE pattern on the user name; `outcome` is exact: `ok`, `idp_denied`, `idp_error`, `inactive` or `refused`.
@@ -2030,32 +2051,34 @@ export class AuditApi extends BaseAPI {
         return AuditApiFp(this.configuration).auditRetentionPut(body, options).then((request) => request(this.axios, this.basePath));
     }
     /**
-     * Pro-compatible (`audits.py alarm`): newest first; `device` is an SQL LIKE pattern.
+     * Pro-compatible (`audits.py alarm`): newest first; `device` is an SQL LIKE pattern. Ours: `user` is an SQL LIKE pattern on the name of the record's user.
      * @summary Security alarm audit log
      * @param {number} [current] 
      * @param {number} [page_size] 
      * @param {string} [created_at] 
      * @param {string} [device] 
+     * @param {string} [user] 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof AuditApi
      */
-    public async auditsAlarm(current?: number, page_size?: number, created_at?: string, device?: string, options?: AxiosRequestConfig) : Promise<AxiosResponse<AuditPageForAuditAlarmLog>> {
-        return AuditApiFp(this.configuration).auditsAlarm(current, page_size, created_at, device, options).then((request) => request(this.axios, this.basePath));
+    public async auditsAlarm(current?: number, page_size?: number, created_at?: string, device?: string, user?: string, options?: AxiosRequestConfig) : Promise<AxiosResponse<AuditPageForAuditAlarmLog>> {
+        return AuditApiFp(this.configuration).auditsAlarm(current, page_size, created_at, device, user, options).then((request) => request(this.axios, this.basePath));
     }
     /**
-     * Not in RustDesk Pro (audit-api-spec.md §15): newest first; `remote` is an SQL LIKE pattern.
+     * Not in RustDesk Pro (audit-api-spec.md §15): newest first; `remote` is an SQL LIKE pattern. Ours: `user` is an SQL LIKE pattern on the name of the record's user.
      * @summary Clipboard text audit log
      * @param {number} [current] 
      * @param {number} [page_size] 
      * @param {string} [created_at] 
      * @param {string} [remote] 
+     * @param {string} [user] 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof AuditApi
      */
-    public async auditsClipboard(current?: number, page_size?: number, created_at?: string, remote?: string, options?: AxiosRequestConfig) : Promise<AxiosResponse<AuditPageForAuditClipboardLog>> {
-        return AuditApiFp(this.configuration).auditsClipboard(current, page_size, created_at, remote, options).then((request) => request(this.axios, this.basePath));
+    public async auditsClipboard(current?: number, page_size?: number, created_at?: string, remote?: string, user?: string, options?: AxiosRequestConfig) : Promise<AxiosResponse<AuditPageForAuditClipboardLog>> {
+        return AuditApiFp(this.configuration).auditsClipboard(current, page_size, created_at, remote, user, options).then((request) => request(this.axios, this.basePath));
     }
     /**
      * Pro-compatible (`audits.py conn`): newest first; `remote` matches the device ID or hostname (LIKE); ours: `user`, `viewer` (LIKE), `from`/`to` (Unix seconds, connections open in that range).
@@ -2113,18 +2136,19 @@ export class AuditApi extends BaseAPI {
         return AuditApiFp(this.configuration).auditsConsole(current, page_size, created_at, operator, options).then((request) => request(this.axios, this.basePath));
     }
     /**
-     * Pro-compatible (`audits.py file`): newest first; `remote` is an SQL LIKE pattern.
+     * Pro-compatible (`audits.py file`): newest first; `remote` is an SQL LIKE pattern. Ours: `user` is an SQL LIKE pattern on the name of the record's user.
      * @summary File transfer audit log
      * @param {number} [current] 
      * @param {number} [page_size] 
      * @param {string} [created_at] 
      * @param {string} [remote] 
+     * @param {string} [user] 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof AuditApi
      */
-    public async auditsFile(current?: number, page_size?: number, created_at?: string, remote?: string, options?: AxiosRequestConfig) : Promise<AxiosResponse<AuditPageForAuditFileLog>> {
-        return AuditApiFp(this.configuration).auditsFile(current, page_size, created_at, remote, options).then((request) => request(this.axios, this.basePath));
+    public async auditsFile(current?: number, page_size?: number, created_at?: string, remote?: string, user?: string, options?: AxiosRequestConfig) : Promise<AxiosResponse<AuditPageForAuditFileLog>> {
+        return AuditApiFp(this.configuration).auditsFile(current, page_size, created_at, remote, user, options).then((request) => request(this.axios, this.basePath));
     }
     /**
      * One row per OIDC login that reached the callback, newest first. `user` is an SQL LIKE pattern on the user name; `outcome` is exact: `ok`, `idp_denied`, `idp_error`, `inactive` or `refused`.
