@@ -123,7 +123,7 @@ function handleOidcResult(result: string) {
             userStore.api_configuration = configuration;
             userStore.api_configuration.accessToken = response.data.access_token;
             const target = takeRedirect();
-            if (target) router.replace(target); else router.replace({ name: 'devices' });
+            if (target) router.replace(target); else router.replace({ name: 'dashboard' });
         } else {
             setLoginResult("OIDC login failed");
         }
