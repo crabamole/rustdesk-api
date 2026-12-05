@@ -125,6 +125,14 @@ Timeline                         [All] [Files] [Clipboard] [Alarms]
 The toolbar adds User, Viewer / address, From and To next to Device and Type. All filters of the
 tab live in the URL query, so Back and a pasted link show the same list.
 
+### Device and viewer IDs
+
+People remember the RustDesk ID. Today the Connections tab shows the device name instead of its
+ID when the device has a name, while the Device filter matches only the ID. On every tab that has
+a device or viewer, the cell shows the ID (monospace) followed by the name (muted) when there is
+one. The Device filter matches the ID or the device name: `remote` on the connection list also
+matches the name (ours; an ID pattern from a Pro client matches as before).
+
 ## Testing
 
 - `make test` passes, coverage above 80 %:
