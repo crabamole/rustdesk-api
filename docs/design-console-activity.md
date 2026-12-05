@@ -41,14 +41,15 @@ All endpoints below are ours; RustDesk Pro's `audits.py` has list endpoints only
 
 A file, clipboard or alarm record belongs to the connection that has:
 
-- the same device (`remote` for file and clipboard, `device` for alarms),
+- the same device (`remote` for file and clipboard, `device` for alarms) and the same machine
+  `uuid` (`info.uuid`), the keys `audit_conn_user` already uses to find a record's user,
 - the same `conn_id` (`info.conn_id` of the record and of the connection's `open` event),
 - the latest `open` time at or before the record's time,
 
 and that was not closed before the record's time. Otherwise the record has no connection. The
 latest-open rule keeps a device restart (counter back at 1) from linking to an older connection.
 
-The rule is one SQL function in `libs/state`, used by the endpoint, the list field and the export.
+The rule is one Postgres function (`audit_conn_for`, a migration), used by the endpoint, the list field and the export.
 Records are linked when read; no column is added and no write path changes.
 
 ### `GET /api/audits/conn/<guid>`
@@ -162,9 +163,11 @@ matches the name (ours; an ID pattern from a Pro client matches as before).
   - filters: `user`, `viewer`, and `from`/`to` with a connection that started before the range and
     ended in it, one still active, one that ended before it; a bad value gives 400;
   - export: `conn_guid` on file, clipboard and alarm records.
-- End-to-end, on the test devices: open a connection to the Linux device, copy text, send a file,
-  close; the connection page shows open, authorized, clipboard, file and close in order; a file
-  row's link opens the same page; the user and time filters find the connection and survive Back.
+- End-to-end, with a simulated device that posts signed records (as the audit attribution tests
+  do), so the timeline is exact: open, authorized, clipboard, file, close; the connection page
+  shows them in order; a file row's link opens the same page; the user and time filters find the
+  connection and survive Back; an open connection of a device without heartbeat shows "device
+  offline".
 
 ## Not in this part
 
