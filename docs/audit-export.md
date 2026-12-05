@@ -98,7 +98,7 @@ Attributes: `rustdesk.device.id`, `rustdesk.peer.id`, `user.name`, `client.addre
 `rustdesk.file.direction` (0 device → viewer, 1 viewer → device).
 Body: `activity_id` 2 `Download` (direction 0) or 1 `Upload` (direction 1);
 `file {path, name, type_id: 1 file | 2 folder}`, `src_endpoint`, `dst_endpoint`, `actor.user.name`;
-`unmapped {conn_id, direction}`.
+`unmapped {conn_id, conn_guid, direction}`; `conn_guid` is the connection the record belongs to (docs/design-console-activity.md), or null.
 
 ### `rustdesk.audit.login`
 
@@ -111,7 +111,7 @@ Body: `activity_id` 1 `Logon`; `status_id` 1 and `status` `Success` (outcome `ok
 
 Attributes: `rustdesk.device.id`, `user.name`, `rustdesk.alarm.type` (audit-api-spec.md §6).
 Body: `activity_id` 1 `Create`; `finding_info {uid, title, types}`;
-`unmapped {alarm_type, device_id, user, conn_id, info}`.
+`unmapped {alarm_type, device_id, user, conn_id, conn_guid, info}`; `unmapped.conn_guid` is the connection the record belongs to (docs/design-console-activity.md), or null.
 `finding_info.title` and `finding_info.types[0]` carry the label below. `finding_info.uid` is the guid.
 
 | Alarm type | Label |
@@ -150,7 +150,7 @@ Role changes (`iop` 23 promote, 24 demote) have no OCSF 1.3 class: body
 
 Attributes: `rustdesk.device.id`, `rustdesk.peer.id`, `user.name`, `client.address`,
 `rustdesk.clipboard.direction` (1 viewer → device, 2 device → viewer), `rustdesk.clipboard.size`.
-Body (own map): `{type, format, size, orig_size, truncated}`; `format` is `text` (`rtf` or `html` appear only from older devices);
+Body (own map): `{type, format, size, orig_size, truncated, conn_guid}`; `conn_guid` is the connection the record belongs to (docs/design-console-activity.md), or null; `format` is `text` (`rtf` or `html` appear only from older devices);
 `type` equals `rustdesk.clipboard.direction`. `orig_size` and `truncated` describe the device policy cut (`clipboard-text-max-size`), for both types; older devices send them for `type` 2 only. An absent `truncated` means false.
 
 ### `rustdesk.audit.clipboard.content`

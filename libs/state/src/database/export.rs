@@ -31,7 +31,7 @@ const CONN: &str = "SELECT a.guid, a.created_at, jsonb_build_object(\
 const FILE: &str = "SELECT a.guid, a.created_at, jsonb_build_object(\
     'device_id', convert_from(a.remote, 'UTF8'), 'peer_id', convert_from(a.local, 'UTF8'), 'user', u.name, \
     'direction', a.type, 'path', a.path, 'is_file', a.is_file <> 0, 'ip', a.info::jsonb->'info'->>'ip', \
-    'conn_id', (a.info::jsonb->>'conn_id')::bigint) AS fields \
+    'conn_id', (a.info::jsonb->>'conn_id')::bigint, 'conn_guid', (SELECT encode(g, 'hex')::uuid::text FROM audit_conn_for(a.remote, a.info::jsonb->>'uuid', (a.info::jsonb->>'conn_id')::bigint, a.created_at) g WHERE length(g) = 16)) AS fields \
     FROM audit_file a LEFT JOIN \"user\" u ON u.guid = a.\"user\"";
 const LOGIN: &str = "SELECT uuid_send(a.guid) AS guid, a.created_at, jsonb_build_object(\
     'outcome', a.outcome, 'detail', a.detail, 'client', a.client, 'user', a.user_name, 'device_id', a.rustdesk_id, \
@@ -39,7 +39,7 @@ const LOGIN: &str = "SELECT uuid_send(a.guid) AS guid, a.created_at, jsonb_build
     FROM audit_login a";
 const ALARM: &str = "SELECT a.guid, a.created_at, jsonb_build_object(\
     'alarm_type', a.type, 'device_id', convert_from(a.device, 'UTF8'), 'user', u.name, \
-    'info', a.info::jsonb->'info', 'conn_id', (a.info::jsonb->>'conn_id')::bigint) AS fields \
+    'info', a.info::jsonb->'info', 'conn_id', (a.info::jsonb->>'conn_id')::bigint, 'conn_guid', (SELECT encode(g, 'hex')::uuid::text FROM audit_conn_for(a.device, a.info::jsonb->>'uuid', (a.info::jsonb->>'conn_id')::bigint, a.created_at) g WHERE length(g) = 16)) AS fields \
     FROM audit_alarm a LEFT JOIN \"user\" u ON u.guid = a.\"user\"";
 const CONSOLE: &str = "SELECT a.guid, a.created_at, jsonb_build_object(\
     'area', a.type, 'iop', a.iop, 'operator', u.name, 'info', a.info::jsonb) AS fields \
@@ -47,7 +47,7 @@ const CONSOLE: &str = "SELECT a.guid, a.created_at, jsonb_build_object(\
 const CLIPBOARD: &str = "SELECT a.guid, a.created_at, jsonb_build_object(\
     'device_id', convert_from(a.remote, 'UTF8'), 'peer_id', convert_from(a.local, 'UTF8'), 'user', u.name, \
     'direction', a.type, 'format', a.format, 'size', a.size, 'orig_size', a.orig_size, 'truncated', a.truncated, \
-    'ip', a.info::jsonb->'info'->>'ip', 'conn_id', (a.info::jsonb->>'conn_id')::bigint) AS fields \
+    'ip', a.info::jsonb->'info'->>'ip', 'conn_id', (a.info::jsonb->>'conn_id')::bigint, 'conn_guid', (SELECT encode(g, 'hex')::uuid::text FROM audit_conn_for(a.remote, a.info::jsonb->>'uuid', (a.info::jsonb->>'conn_id')::bigint, a.created_at) g WHERE length(g) = 16)) AS fields \
     FROM audit_clipboard a LEFT JOIN \"user\" u ON u.guid = a.\"user\"";
 
 fn select(kind: AuditKind) -> &'static str {
@@ -239,6 +239,31 @@ mod tests {
         let login = lock.batch(AuditKind::Login, &start(), limit, 500).await.unwrap();
         let after = ExportPosition::after(login[0].created_at, &login[0].guid);
         assert!(lock.batch(AuditKind::Login, &after, limit, 500).await.unwrap().is_empty(), "uuid guids compare as their bytes");
+    }
+
+    #[tokio::test]
+    async fn conn_guid_links_file_alarm_and_clipboard_records() {
+        let db = db().await;
+        let guid = "11111111-2222-3333-4444-555555555555";
+        let info = |conn: i64| format!(r#"{{"conn_id":{conn},"uuid":"dXVpZA==","info":{{"ip":"203.0.113.5"}}}}"#);
+        for sql in [
+            format!("INSERT INTO audit_conn_event (guid, conn_guid, action, remote, info, created_at) VALUES (decode('{0}', 'hex'), decode('{0}', 'hex'), 'open', 'dev1'::bytea, '{1}', now() - interval '1 minute')", guid.replace('-', ""), info(3)),
+            format!("INSERT INTO audit_file (guid, remote, local, type, path, is_file, info) VALUES ('f1'::bytea, 'dev1'::bytea, 'v1'::bytea, 1, '/tmp/a', 1, '{}')", info(3)),
+            format!("INSERT INTO audit_file (guid, remote, local, type, path, is_file, info) VALUES ('f2'::bytea, 'dev1'::bytea, 'v1'::bytea, 1, '/tmp/a', 1, '{}')", info(99)),
+            format!("INSERT INTO audit_alarm (guid, type, info, device) VALUES ('al'::bytea, 9, '{}', 'dev1'::bytea)", info(3)),
+            format!("INSERT INTO audit_clipboard (guid, remote, local, type, format, size, info) VALUES ('c'::bytea, 'dev1'::bytea, 'v1'::bytea, 2, 'text', 5, '{}')", info(3)),
+        ] {
+            sqlx::query(&sql).execute(&db.pool).await.unwrap();
+        }
+        let mut lock = db.try_export_lock().await.unwrap().unwrap();
+        let limit = lock.commit_limit().await.unwrap();
+        let file = lock.batch(AuditKind::File, &start(), limit, 500).await.unwrap();
+        let alarm = lock.batch(AuditKind::Alarm, &start(), limit, 500).await.unwrap();
+        let by = |rows: &[ExportRow], g: &[u8]| rows.iter().find(|r| r.guid == g).unwrap().fields["conn_guid"].clone();
+        assert_eq!(by(&file, b"f1"), guid);
+        assert!(by(&file, b"f2").is_null(), "another conn_id links to nothing");
+        assert_eq!(by(&alarm, b"al"), guid);
+        assert_eq!(db.export_clipboard_row(b"c").await.unwrap().fields["conn_guid"], guid);
     }
 
     #[tokio::test]

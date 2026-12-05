@@ -180,7 +180,7 @@ fn body(kind: AuditKind, row: &ExportRow) -> Value {
             b["src_endpoint"] = json!({"uid": s("peer_id"), "ip": s("ip")});
             b["dst_endpoint"] = json!({"uid": s("device_id")});
             b["actor"] = json!({"user": {"name": s("user")}});
-            b["unmapped"] = json!({"conn_id": s("conn_id"), "direction": s("direction")});
+            b["unmapped"] = json!({"conn_id": s("conn_id"), "conn_guid": s("conn_guid"), "direction": s("direction")});
             b
         }
         AuditKind::Login => {
@@ -198,7 +198,7 @@ fn body(kind: AuditKind, row: &ExportRow) -> Value {
             let typ = f.get("alarm_type").and_then(Value::as_i64).unwrap_or(-1);
             let mut b = ocsf(2004, 2, 1, "Create", time, &guid);
             b["finding_info"] = json!({"uid": guid, "title": alarm_label(typ), "types": [alarm_label(typ)]});
-            b["unmapped"] = json!({"alarm_type": typ, "device_id": s("device_id"), "user": s("user"), "conn_id": s("conn_id"), "info": s("info")});
+            b["unmapped"] = json!({"alarm_type": typ, "device_id": s("device_id"), "user": s("user"), "conn_id": s("conn_id"), "conn_guid": s("conn_guid"), "info": s("info")});
             b
         }
         AuditKind::Console => {
@@ -214,7 +214,7 @@ fn body(kind: AuditKind, row: &ExportRow) -> Value {
             b["unmapped"] = json!({"area": s("area"), "iop": iop});
             b
         }
-        AuditKind::Clipboard => json!({"type": s("direction"), "format": s("format"), "size": s("size"), "orig_size": s("orig_size"), "truncated": s("truncated")}),
+        AuditKind::Clipboard => json!({"type": s("direction"), "format": s("format"), "size": s("size"), "orig_size": s("orig_size"), "truncated": s("truncated"), "conn_guid": s("conn_guid")}),
     }
 }
 
@@ -333,6 +333,16 @@ mod tests {
             assert_eq!(attr(&r, "rustdesk.ocsf.class_uid"), class.map(V::IntValue), "{name}");
             assert_eq!(body_field(&r, "class_uid"), class.map(V::IntValue), "{name}");
         }
+    }
+
+    #[test]
+    fn conn_guid_is_exported_for_file_alarm_and_clipboard() {
+        let guid = "11111111-2222-3333-4444-555555555555";
+        let g = |kind| body(kind, &row(json!({"conn_guid": guid})));
+        assert_eq!(g(AuditKind::File)["unmapped"]["conn_guid"], guid);
+        assert_eq!(g(AuditKind::Alarm)["unmapped"]["conn_guid"], guid);
+        assert_eq!(g(AuditKind::Clipboard)["conn_guid"], guid);
+        assert!(body(AuditKind::File, &row(json!({})))["unmapped"]["conn_guid"].is_null());
     }
 
     #[test]
