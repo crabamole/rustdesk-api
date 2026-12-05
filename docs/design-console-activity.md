@@ -112,6 +112,16 @@ Timeline                         [All] [Files] [Clipboard] [Alarms]
   helpers as the tabs.
 - **States**: unknown guid shows "Connection not found" with a link to the Audit log; a failed
   load shows the error and Retry; a cut timeline says "Showing the first 1000 events".
+- **Active connection** (no `close` event): the header status is a green dot and "Active", or
+  "Disconnecting…" after a disconnect request; End shows "— (12 min so far)" and the Disconnect
+  button; the timeline ends at the latest event and a Refresh button loads the page again (no
+  automatic polling). An ended connection shows a grey "Ended".
+- **Device offline**: a connection without `close` stays open while its device sends no heartbeat
+  (power off, network loss); the heartbeat's `alive` list closes it only when the device is back.
+  When the device's `last_online` is older than 60 s (the device list's online rule), the status
+  reads "Active · device offline since 10:41". `conn` in the API gets `device_online` (bool) and
+  `device_last_online`; read time only, no new state. The Connections tab's End cell shows the same
+  label.
 
 ### Ways to the page
 
