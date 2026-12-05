@@ -1,6 +1,6 @@
 # Console people: trace what one person did
 
-Status: approved 2026-12-05, not implemented.
+Status: implemented 2026-12-05, not released.
 
 Part 4 of the console revamp (see `design-console-foundation.md`). An administrator opens a user from
 the Users list and sees that person's records in the Audit log.
