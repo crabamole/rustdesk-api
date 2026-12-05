@@ -585,6 +585,22 @@ impl ApiState {
         self.db.get_peers(Some(user), q, status, None, None, offset, limit).await
     }
 
+    /// Device `id` for the console's device page; `Some(None)` for an unknown device.
+    pub async fn get_peer_detail(&self, id: &str, same_user_access: bool) -> Option<Option<utils::PeerDetail>> {
+        let Some((peer, created_at, admission_at, admission_by, signed_in, stamp)) = self.db.get_peer_detail(id).await? else {
+            return Some(None);
+        };
+        let (name, current) = match self.db.get_strategy(utils::policy::DEFAULT_STRATEGY_GUID).await {
+            Some((s, _)) => (s.name, Some(s.modified_at)),
+            None => ("-".to_string(), None),
+        };
+        let up_to_date = stamp.zip(current).map(|(d, c)| d == c);
+        Some(Some(utils::PeerDetail {
+            peer, created_at, admission_at, admission_by, signed_in, same_user_access,
+            policy: utils::PeerPolicyState { name, policy_modified_at: stamp, up_to_date },
+        }))
+    }
+
     /// One page of groups and the total matching
     pub async fn get_groups(&self, q: Option<&str>, offset: i64, limit: i64) -> Option<(i64, Vec<Group>)> {
         self.db.get_groups(q, offset, limit).await

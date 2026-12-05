@@ -169,6 +169,7 @@ Upstream clients log in by polling `GET /api/oidc/auth-query`; that login is not
 | GET | /api/groups | list groups, paged by `current`/`pageSize`, ordered by name, `q` matches the name (Pro uses `GET /api/user-groups`) |
 | GET | /api/user-list | admin-only paged user list ordered by name; `email`/`name` filters, `q` matches the name or email (separate from client-facing `GET /api/users`) |
 | GET | /api/peer-list | admin-only paged list of every device ordered by ID, for the console; same parameters and response as `GET /api/peers`, plus `admission` and `online=true\|false` (last heartbeat less than 60 s old) |
+| GET | /api/peers/{id} | ours; admin-only: one device for the console's device page: the list fields, `created_at`, `admission_at`, `admission_by`, `signed_in` (user of the live owner login), `same_user_access`, `policy` (`name`, `policy_modified_at` reported by the device, `up_to_date`); 404 for an unknown ID |
 | GET | /api/peers/count/{platform} | admin-only peer count by platform |
 | GET | /api/peers/cpus | admin-only cpu count per peer |
 | POST | /api/peers/{id}/reset-key | admin-only: empties the device's registered key and owner, so its next registration sets a new key (rustdesk `docs/design-device-key-change.md`); 404 for an unknown ID |

@@ -351,6 +351,7 @@ pub fn api_routes() -> (Vec<rocket::Route>, rocket_okapi::okapi::openapi3::OpenA
         user_update,
         peers,
         peer_list,
+        peer_detail,
         peers_count,
         peers_cpus,
         viewers,
@@ -1750,6 +1751,20 @@ async fn peer_list(
         .await
         .ok_or(status::NotFound::<()>(()))?;
     Ok(Json(PeersResponse { msg: "success".to_string(), total: total as u32, data }))
+}
+
+/// # One device
+///
+/// Admin only. The device page of the console: the list fields, admission times, the user
+/// signed in on the device and its policy state. 404 for an unknown ID.
+#[openapi(tag = "peer")]
+#[get("/api/peers/<id>", format = "application/json")]
+async fn peer_detail(state: &State<ApiState>, _user: AuthenticatedAdmin, id: &str) -> Result<Json<utils::PeerDetail>, Status> {
+    match state.get_peer_detail(id, same_user_access()).await {
+        Some(Some(detail)) => Ok(Json(detail)),
+        Some(None) => Err(Status::NotFound),
+        None => Err(Status::InternalServerError),
+    }
 }
 
 /// # List viewer machines
@@ -4182,6 +4197,36 @@ mod tests {
         assert_eq!(status, Status::Ok);
         assert_eq!(peer_ids(&body), ["dev-admin", "dev-none", "dev-user"]);
         assert_eq!(body["total"], 3);
+    }
+
+    #[rocket::async_test]
+    async fn test_peer_detail() {
+        let client = test_client().await;
+        let (admin, user) = owned_devices(&client).await;
+        assert_eq!(get_json(&client, &user, "/api/peers/dev-admin").await.0, Status::Unauthorized);
+        assert_eq!(get_json(&client, &admin, "/api/peers/no-such-device").await.0, Status::NotFound);
+
+        let (status, body) = get_json(&client, &admin, "/api/peers/dev-admin").await;
+        assert_eq!(status, Status::Ok);
+        assert_eq!(body["id"], "dev-admin");
+        assert_eq!(body["signed_in"], "admin");
+        assert_eq!(body["same_user_access"], false);
+        assert!(body["policy"]["up_to_date"].is_null(), "no heartbeat yet");
+        let (_, body) = get_json(&client, &admin, "/api/peers/dev-none").await;
+        assert!(body["signed_in"].is_null());
+
+        // A heartbeat with the current stamp makes the device up to date.
+        let resp = client.post("/api/heartbeat").header(ContentType::JSON)
+            .signed_body("/api/heartbeat", r#"{"id":"dev-admin","modified_at":0,"uuid":"dXVpZA==","ver":0}"#)
+            .dispatch().await;
+        let stamp = resp.into_json::<serde_json::Value>().await.unwrap()["modified_at"].as_i64().unwrap();
+        let (_, body) = get_json(&client, &admin, "/api/peers/dev-admin").await;
+        assert_eq!(body["policy"]["up_to_date"], false, "stamp 0 is old");
+        let hb = format!(r#"{{"id":"dev-admin","modified_at":{stamp},"uuid":"dXVpZA==","ver":0}}"#);
+        client.post("/api/heartbeat").header(ContentType::JSON).signed_body("/api/heartbeat", &hb).dispatch().await;
+        let (_, body) = get_json(&client, &admin, "/api/peers/dev-admin").await;
+        assert_eq!(body["policy"]["up_to_date"], true);
+        assert_eq!(body["policy"]["policy_modified_at"], stamp);
     }
 
     #[rocket::async_test]

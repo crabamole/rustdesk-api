@@ -1072,6 +1072,29 @@ pub struct Peer{
     pub admission_webhook_result: Option<String>,
 }
 
+/// One device for the console's device page (design-console-devices.md).
+#[derive(Serialize, Deserialize, Clone, JsonSchema)]
+pub struct PeerDetail {
+    #[serde(flatten)]
+    pub peer: Peer,
+    pub created_at: Option<String>,
+    pub admission_at: Option<String>,
+    pub admission_by: Option<String>,
+    /// The user whose live login owns the device (rustdesk design-same-user-access.md), if any.
+    pub signed_in: Option<String>,
+    pub same_user_access: bool,
+    pub policy: PeerPolicyState,
+}
+
+#[derive(Serialize, Deserialize, Clone, JsonSchema)]
+pub struct PeerPolicyState {
+    pub name: String,
+    /// The policy stamp the device reported in its last heartbeat.
+    pub policy_modified_at: Option<i64>,
+    /// None when the device has reported no stamp.
+    pub up_to_date: Option<bool>,
+}
+
 #[derive(Serialize, Deserialize, Clone, JsonSchema)]
 pub struct GroupsResponse {
     pub msg: String,

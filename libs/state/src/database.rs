@@ -1372,6 +1372,51 @@ impl Database {
         Some((total, peers))
     }
 
+    /// Device `id` with its admission times, the user whose live session owns it, and the policy
+    /// stamp it last reported. `Some(None)` when there is no such device; `None` on a database error.
+    pub async fn get_peer_detail(&self, id: &str) -> Option<Option<(Peer, Option<String>, Option<String>, Option<String>, Option<String>, Option<i64>)>> {
+        let row = sqlx::query(
+            "SELECT p.guid, p.id, p.status, p.info, p.last_online, p.admission, p.admission_webhook_at, \
+                    p.admission_webhook_result, p.created_at, p.admission_at, p.admission_by, p.policy_modified_at, \
+                    u.name AS signed_in \
+             FROM peer p \
+             LEFT JOIN session s ON s.id = p.owner_session AND s.expiry_at > NOW()::text \
+             LEFT JOIN \"user\" u ON u.guid = s.\"user\" AND u.status = 1 \
+             WHERE p.id = $1",
+        )
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|e| log::error!("get_peer_detail error: {e:?}"))
+        .ok()?;
+        let Some(row) = row else { return Some(None) };
+        let guid_bytes: Vec<u8> = row.try_get::<Vec<u8>, _>("guid").unwrap_or_default();
+        let info_str: String = row.try_get::<String, _>("info").unwrap_or_default();
+        let info_str = if info_str.is_empty() { "{}".to_string() } else { info_str };
+        let info = serde_json::from_str::<utils::PeerInfo>(&info_str)
+            .map_err(|e| log::error!("get_peer_detail info error: {e:?}"))
+            .ok()?;
+        let peer = Peer {
+            id: row.try_get::<String, _>("id").unwrap_or_default(),
+            guid: guid_into_uuid(guid_bytes).unwrap_or_default(),
+            info,
+            last_online: row.try_get::<String, _>("last_online").unwrap_or_default(),
+            status: row.try_get::<i16, _>("status").unwrap_or(0) as i32,
+            strategy_name: "-".to_string(),
+            admission: row.try_get::<i16, _>("admission").ok().and_then(Admission::from_code).unwrap_or(Admission::Admitted),
+            admission_webhook_at: row.try_get::<Option<String>, _>("admission_webhook_at").ok().flatten(),
+            admission_webhook_result: row.try_get::<Option<String>, _>("admission_webhook_result").ok().flatten(),
+        };
+        Some(Some((
+            peer,
+            row.try_get::<Option<String>, _>("created_at").ok().flatten(),
+            row.try_get::<Option<String>, _>("admission_at").ok().flatten(),
+            row.try_get::<Option<String>, _>("admission_by").ok().flatten(),
+            row.try_get::<Option<String>, _>("signed_in").ok().flatten(),
+            row.try_get::<Option<i64>, _>("policy_modified_at").ok().flatten(),
+        )))
+    }
+
     /// One page of groups ordered by name; `q` is a substring of the name.
     pub async fn get_groups(&self, q: Option<&str>, offset: i64, limit: i64) -> Option<(i64, Vec<Group>)> {
         const WHERE: &str = "WHERE ($1::text IS NULL OR name ILIKE $1)";
