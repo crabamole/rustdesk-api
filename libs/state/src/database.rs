@@ -3035,7 +3035,9 @@ impl Database {
                i->>'ip' AS ip, a.type, (i->>'primary_auth')::int AS primary_auth, (i->>'two_factor')::int AS two_factor, \
                i->>'session_id' AS session_id, (i->>'conn_id')::bigint AS conn_id, \
                extract(epoch FROM a.created_at)::bigint AS created_at, \
-               extract(epoch FROM a.end_time)::bigint AS end_time, a.note, a.disconnect_at IS NOT NULL AS disconnect_requested \
+               extract(epoch FROM a.end_time)::bigint AS end_time, a.note, a.disconnect_at IS NOT NULL AS disconnect_requested, \
+               COALESCE((SELECT NULLIF(p.last_online, '')::timestamptz > now() - interval '60 seconds' FROM peer p WHERE p.id = convert_from(a.remote, 'UTF8')), false) AS device_online, \
+               (SELECT extract(epoch FROM NULLIF(p.last_online, '')::timestamptz)::bigint FROM peer p WHERE p.id = convert_from(a.remote, 'UTF8')) AS device_last_online \
              FROM audit_conn_state a CROSS JOIN LATERAL (SELECT a.info AS i) j \
              LEFT JOIN \"user\" u ON u.guid = a.\"user\" {WHERE} \
              ORDER BY a.created_at DESC LIMIT $4 OFFSET $5"
@@ -3130,7 +3132,10 @@ impl Database {
             .ok()?;
 
         let rows = sqlx::query(&format!(
-            "SELECT a.guid, convert_from(a.remote, 'UTF8') AS remote, convert_from(a.local, 'UTF8') AS peer_id, \
+            "SELECT a.guid, convert_from(a.remote, 'UTF8') AS remote, \
+               (SELECT COALESCE(NULLIF(p.info, ''), '{{}}')::jsonb->>'hostname' FROM peer p WHERE p.id = convert_from(a.remote, 'UTF8')) AS remote_name, \
+               audit_conn_for(a.remote, j.i->>'uuid', (j.i->>'conn_id')::bigint, a.created_at) AS conn_guid, \
+               convert_from(a.local, 'UTF8') AS peer_id, \
                u.name AS user_name, a.type, a.path, a.is_file, \
                extract(epoch FROM a.created_at)::bigint AS created_at, \
                j.i->'info' AS raw_info \
@@ -3169,7 +3174,10 @@ impl Database {
             .ok()?;
 
         let rows = sqlx::query(&format!(
-            "SELECT a.guid, convert_from(a.remote, 'UTF8') AS remote, convert_from(a.local, 'UTF8') AS peer_id, \
+            "SELECT a.guid, convert_from(a.remote, 'UTF8') AS remote, \
+               (SELECT COALESCE(NULLIF(p.info, ''), '{{}}')::jsonb->>'hostname' FROM peer p WHERE p.id = convert_from(a.remote, 'UTF8')) AS remote_name, \
+               audit_conn_for(a.remote, j.i->>'uuid', (j.i->>'conn_id')::bigint, a.created_at) AS conn_guid, \
+               convert_from(a.local, 'UTF8') AS peer_id, \
                u.name AS user_name, a.type, a.format, a.size, a.orig_size, a.truncated, \
                extract(epoch FROM a.created_at)::bigint AS created_at, \
                j.i->'info' AS raw_info \
@@ -3210,7 +3218,10 @@ impl Database {
             .ok()?;
 
         let rows = sqlx::query(&format!(
-            "SELECT a.guid, a.type, convert_from(a.device, 'UTF8') AS device, u.name AS user_name, \
+            "SELECT a.guid, a.type, convert_from(a.device, 'UTF8') AS device, \
+               (SELECT COALESCE(NULLIF(p.info, ''), '{{}}')::jsonb->>'hostname' FROM peer p WHERE p.id = convert_from(a.device, 'UTF8')) AS device_name, \
+               audit_conn_for(a.device, j.i->>'uuid', (j.i->>'conn_id')::bigint, a.created_at) AS conn_guid, \
+               u.name AS user_name, \
                j.i->'info' AS raw_info, \
                extract(epoch FROM a.created_at)::bigint AS created_at \
              FROM audit_alarm a CROSS JOIN LATERAL (SELECT a.info::jsonb AS i) j \
@@ -3319,6 +3330,8 @@ fn audit_conn_log_from_row(row: &sqlx::postgres::PgRow) -> Option<utils::AuditCo
         note: audit_try_get(row, "note")?,
         active: end_time.is_none(),
         disconnect_requested: audit_try_get(row, "disconnect_requested")?,
+        device_online: audit_try_get(row, "device_online")?,
+        device_last_online: audit_try_get(row, "device_last_online")?,
     })
 }
 
@@ -3330,6 +3343,7 @@ fn audit_file_log_from_row(row: &sqlx::postgres::PgRow) -> Option<utils::AuditFi
     Some(utils::AuditFileLog {
         guid: guid_into_uuid(guid)?,
         remote: audit_try_get(row, "remote")?,
+        remote_name: audit_try_get(row, "remote_name")?,
         peer_id: audit_try_get(row, "peer_id")?,
         user: audit_try_get(row, "user_name")?,
         direction: audit_try_get(row, "type")?,
@@ -3339,6 +3353,7 @@ fn audit_file_log_from_row(row: &sqlx::postgres::PgRow) -> Option<utils::AuditFi
         files: info.get("files").cloned(),
         ip: info.get("ip").and_then(serde_json::Value::as_str).map(str::to_owned),
         created_at: audit_try_get(row, "created_at")?,
+        conn: audit_try_get::<Option<Vec<u8>>>(row, "conn_guid")?.and_then(guid_into_uuid),
     })
 }
 
@@ -3349,6 +3364,7 @@ fn audit_clipboard_log_from_row(row: &sqlx::postgres::PgRow) -> Option<utils::Au
     Some(utils::AuditClipboardLog {
         guid: guid_into_uuid(guid)?,
         remote: audit_try_get(row, "remote")?,
+        remote_name: audit_try_get(row, "remote_name")?,
         peer_id: audit_try_get(row, "peer_id")?,
         user: audit_try_get(row, "user_name")?,
         direction: audit_try_get(row, "type")?,
@@ -3358,6 +3374,7 @@ fn audit_clipboard_log_from_row(row: &sqlx::postgres::PgRow) -> Option<utils::Au
         truncated: audit_try_get(row, "truncated")?,
         ip: info.get("ip").and_then(serde_json::Value::as_str).map(str::to_owned),
         created_at: audit_try_get(row, "created_at")?,
+        conn: audit_try_get::<Option<Vec<u8>>>(row, "conn_guid")?.and_then(guid_into_uuid),
     })
 }
 
@@ -3368,9 +3385,11 @@ fn audit_alarm_log_from_row(row: &sqlx::postgres::PgRow) -> Option<utils::AuditA
         guid: guid_into_uuid(guid)?,
         typ: audit_try_get(row, "type")?,
         device: audit_try_get(row, "device")?,
+        device_name: audit_try_get(row, "device_name")?,
         user: audit_try_get(row, "user_name")?,
         info: normalise_audit_info(raw_info),
         created_at: audit_try_get(row, "created_at")?,
+        conn: audit_try_get::<Option<Vec<u8>>>(row, "conn_guid")?.and_then(guid_into_uuid),
     })
 }
 
@@ -3568,7 +3587,7 @@ mod tests {
                 .fetch_all(&first.pool)
                 .await
                 .unwrap();
-        assert_eq!(applied, (1..=22).map(|v| (v, true)).collect::<Vec<_>>());
+        assert_eq!(applied, (1..=23).map(|v| (v, true)).collect::<Vec<_>>());
         first.pool.close().await;
 
         // Second start on the same database must not fail or duplicate rows.

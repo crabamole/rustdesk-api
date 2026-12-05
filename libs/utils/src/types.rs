@@ -331,6 +331,11 @@ pub struct AuditConnLog {
     pub active: bool,
     /// An admin asked the device to close this connection.
     pub disconnect_requested: bool,
+    /// The device sent a heartbeat in the last 60 s (the device list's online rule).
+    pub device_online: bool,
+    /// The device's last heartbeat, Unix seconds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub device_last_online: Option<i64>,
 }
 
 /// The connection a disconnect request names, for the console log and the endpoint's answer.
@@ -350,6 +355,9 @@ pub struct AuditConnTarget {
 pub struct AuditFileLog {
     pub guid: String,
     pub remote: String,
+    /// The device's hostname, when it reported one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remote_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub peer_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -365,6 +373,8 @@ pub struct AuditFileLog {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ip: Option<String>,
     pub created_at: i64,
+    /// The connection this record belongs to (docs/design-console-activity.md), or null.
+    pub conn: Option<String>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -430,6 +440,9 @@ impl std::fmt::Debug for AuditClipboardRequest {
 pub struct AuditClipboardLog {
     pub guid: String,
     pub remote: String,
+    /// The device's hostname, when it reported one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remote_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub peer_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -444,6 +457,8 @@ pub struct AuditClipboardLog {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ip: Option<String>,
     pub created_at: i64,
+    /// The connection this record belongs to (docs/design-console-activity.md), or null.
+    pub conn: Option<String>,
 }
 
 /// `GET /api/audits/alarm` row (audit-api-spec.md §9.2).
@@ -454,9 +469,13 @@ pub struct AuditAlarmLog {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub device: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub device_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub user: Option<String>,
     pub info: serde_json::Value,
     pub created_at: i64,
+    /// The connection this record belongs to (docs/design-console-activity.md), or null.
+    pub conn: Option<String>,
 }
 
 /// `GET /api/audits/login` row: one OIDC login and how it ended.

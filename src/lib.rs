@@ -3741,6 +3741,57 @@ mod tests {
         assert_eq!(resp.status(), Status::Ok);
     }
 
+    /// Posts one signed device record and expects 200.
+    async fn post_record(client: &Client, path: &str, body: &str) {
+        let resp = client.post(path).header(ContentType::JSON).signed_body(path, body).dispatch().await;
+        assert_eq!(resp.status(), Status::Ok, "{path} {body}");
+    }
+
+    #[rocket::async_test]
+    async fn test_audit_records_link_to_their_connection() {
+        let client = test_client().await;
+        let state = client.rocket().state::<ApiState>().unwrap();
+        state.test_register_device("dev-link", "dXVpZA==").await;
+        state.test_register_device("dev-other", "b3RoZXI=").await;
+        let admin = login_admin(&client).await;
+        let conn = |cid: i64, action: &str, nonce: &str| format!(
+            r#"{{"id":"dev-link","uuid":"dXVpZA==","conn_id":{cid},"session_id":1,"nonce":"{nonce}","ip":"203.0.113.10","action":"{action}"}}"#);
+        let file = |dev: &str, uuid: &str, cid: i64, nonce: &str| format!(
+            r#"{{"id":"{dev}","uuid":"{uuid}","peer_id":"987654321","conn_id":{cid},"type":1,"path":"/tmp/{nonce}","is_file":true,"info":"{{}}","nonce":"{nonce}"}}"#);
+
+        // First run of the device: connection 1 opens, a file, then it closes, then a late file.
+        post_record(&client, "/api/audit/conn", &conn(1, "new", "c1")).await;
+        post_record(&client, "/api/audit/file", &file("dev-link", "dXVpZA==", 1, "f-in")).await;
+        post_record(&client, "/api/audit/conn", &conn(1, "close", "c1-close")).await;
+        post_record(&client, "/api/audit/file", &file("dev-link", "dXVpZA==", 1, "f-late")).await;
+        // The device restarted: its counter is back at 1.
+        post_record(&client, "/api/audit/conn", &conn(1, "new", "c2")).await;
+        post_record(&client, "/api/audit/file", &file("dev-link", "dXVpZA==", 1, "f-second")).await;
+        // Another device with the same conn_id.
+        post_record(&client, "/api/audit/file", &file("dev-other", "b3RoZXI=", 1, "f-other")).await;
+        post_record(&client, "/api/audit/alarm", r#"{"id":"dev-link","uuid":"dXVpZA==","typ":1,"info":"{}","conn_id":1,"nonce":"a1"}"#).await;
+        post_record(&client, "/api/audit/clipboard", r#"{"id":"dev-link","uuid":"dXVpZA==","peer_id":"987654321","conn_id":1,"type":1,"format":"text","size":5,"info":"{}","nonce":"cb1"}"#).await;
+
+        let (_, conns) = get_json(&client, &admin, "/api/audits/conn?current=1&pageSize=10&remote=dev-link").await;
+        let rows = conns["data"].as_array().unwrap();
+        assert_eq!(rows.len(), 2);
+        let (second, first) = (rows[0]["guid"].as_str().unwrap(), rows[1]["guid"].as_str().unwrap());
+        assert_eq!(rows[0]["device_online"], false);
+
+        let (_, files) = get_json(&client, &admin, "/api/audits/file?current=1&pageSize=10").await;
+        let conn_of = |path: &str| files["data"].as_array().unwrap().iter()
+            .find(|r| r["path"] == path).unwrap()["conn"].clone();
+        assert_eq!(conn_of("/tmp/f-in"), first);
+        assert_eq!(conn_of("/tmp/f-late"), serde_json::Value::Null, "after close");
+        assert_eq!(conn_of("/tmp/f-second"), second, "after a restart the new connection");
+        assert_eq!(conn_of("/tmp/f-other"), serde_json::Value::Null, "another device");
+
+        let (_, alarms) = get_json(&client, &admin, "/api/audits/alarm?current=1&pageSize=10&device=dev-link").await;
+        assert_eq!(alarms["data"][0]["conn"], second);
+        let (_, clips) = get_json(&client, &admin, "/api/audits/clipboard?current=1&pageSize=10&remote=dev-link").await;
+        assert_eq!(clips["data"][0]["conn"], second);
+    }
+
     #[rocket::async_test]
     async fn test_audit_conn_new() {
         let client = test_client().await;
