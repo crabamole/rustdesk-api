@@ -16,7 +16,15 @@ This website use:
         </div>
         <Toolbar>
             <Input v-model="deviceFilter" type="text" class="w-full max-w-xs"
-                :placeholder="activeTab === 'login' ? 'Filter by user' : activeTab === 'console' ? 'Filter by operator' : 'Filter by device'" />
+                :placeholder="activeTab === 'login' ? 'Filter by user' : activeTab === 'console' ? 'Filter by operator' : activeTab === 'conn' ? 'Device ID or name' : 'Filter by device'" />
+            <template v-if="activeTab === 'conn'">
+                <Input v-model="userFilter" type="text" class="w-40" placeholder="User" data-testid="audit-filter-user" />
+                <Input v-model="viewerFilter" type="text" class="w-48" placeholder="Viewer ID, name or IP" data-testid="audit-filter-viewer" />
+                <label class="flex items-center gap-1 text-xs text-muted">From
+                    <Input v-model="fromInput" type="datetime-local" data-testid="audit-filter-from" /></label>
+                <label class="flex items-center gap-1 text-xs text-muted">To
+                    <Input v-model="toInput" type="datetime-local" data-testid="audit-filter-to" /></label>
+            </template>
             <Select v-if="activeTab === 'conn'" v-model="connType">
                 <option value="">Any type</option>
                 <option v-for="(label, code) in CONN_TYPES" :key="code" :value="code">{{ label }}</option>
@@ -27,25 +35,38 @@ This website use:
             </Select>
         </Toolbar>
         <DataTable :columns="columns" :rows="rows" :row-key="(r: any) => r.guid" :loading="loading" empty="No entries"
-            testid="audit-table" row-testid="audit-row">
+            testid="audit-table" row-testid="audit-row"
+            :clickable="activeTab === 'conn'" @row-click="(r: any) => activeTab === 'conn' && router.push({ name: 'audit-conn', params: { guid: r.guid } })">
             <template #cell-time="{ row }"><span class="whitespace-nowrap">{{ formatTime(row.created_at) }}</span></template>
             <template #cell-end="{ row }">
                 <template v-if="row.active">
                     <span v-if="row.disconnect_requested" data-testid="audit-disconnecting">Disconnecting…</span>
-                    <span v-else class="inline-flex items-center gap-2">Active
-                        <Button variant="danger" @click="disconnect(row)" data-testid="audit-disconnect">Disconnect</Button></span>
+                    <span v-else class="inline-flex items-center gap-2">
+                        <span :class="connStatus(row).tone === 'ok' ? 'text-ok' : 'text-warn'" data-testid="audit-conn-status">{{ connStatus(row).text }}</span>
+                        <Button variant="danger" @click.stop="disconnect(row)" data-testid="audit-disconnect">Disconnect</Button></span>
                 </template>
                 <span v-else class="whitespace-nowrap">{{ formatTime(row.end_time) }}</span>
             </template>
-            <template #cell-device="{ row }">{{ row.remote_name || row.remote }}</template>
-            <template #cell-viewer="{ row }">{{ row.peer_name }} {{ row.peer_id ? `(${row.peer_id})` : '' }}</template>
+            <template #cell-device="{ row }">
+                <span class="font-mono text-fg">{{ row.remote }}</span> <span v-if="row.remote_name" class="text-muted">{{ row.remote_name }}</span>
+            </template>
+            <template #cell-viewer="{ row }">
+                <span v-if="row.peer_id" class="font-mono text-fg">{{ row.peer_id }}</span> <span class="text-muted">{{ row.peer_name }}</span>
+            </template>
             <template #cell-viewer-machine="{ row }"><span data-testid="audit-viewer-machine">{{ machineLabel(row.peer_hostname, row.peer_os, row.peer_login_ip) }}</span></template>
             <template #cell-user="{ row }">{{ row.user }}</template>
             <template #cell-ip="{ row }"><span class="font-mono">{{ row.ip }}</span></template>
             <template #cell-type="{ row }">{{ connTypeLabel(row.conn_type) }}</template>
             <template #cell-auth="{ row }">{{ authLabel(row.primary_auth, row.two_factor) }}</template>
             <template #cell-note="{ row }">{{ row.note }}</template>
-            <template #cell-remote="{ row }">{{ row.remote }}</template>
+            <template #cell-remote="{ row }">
+                <span class="font-mono text-fg">{{ row.remote }}</span> <span v-if="row.remote_name" class="text-muted">{{ row.remote_name }}</span>
+            </template>
+            <template #cell-conn="{ row }">
+                <RouterLink v-if="row.conn" :to="{ name: 'audit-conn', params: { guid: row.conn } }"
+                    class="text-accent hover:underline" data-testid="audit-conn-link" @click.stop>Open →</RouterLink>
+                <span v-else class="text-muted">—</span>
+            </template>
             <template #cell-peer-id="{ row }"><span class="font-mono">{{ row.peer_id }}</span></template>
             <template #cell-file-direction="{ row }">{{ fileDirectionLabel(row.type) }}</template>
             <template #cell-path="{ row }">{{ row.path }}</template>
@@ -64,7 +85,9 @@ This website use:
             <template #cell-area="{ row }">{{ consoleAreaLabel(row.typ) }}</template>
             <template #cell-action="{ row }"><span class="whitespace-nowrap">{{ consoleActionLabel(row.iop) }}</span></template>
             <template #cell-console-detail="{ row }">{{ consoleDetails(row.info) }}</template>
-            <template #cell-alarm-device="{ row }">{{ row.device }}</template>
+            <template #cell-alarm-device="{ row }">
+                <span class="font-mono text-fg">{{ row.device }}</span> <span v-if="row.device_name" class="text-muted">{{ row.device_name }}</span>
+            </template>
             <template #cell-alarm-type="{ row }">{{ alarmLabel(row.typ) }}</template>
             <template #cell-alarm-detail="{ row }">{{ alarmDetails(row.info) }}</template>
         </DataTable>
@@ -89,8 +112,9 @@ import Select from '@/ui/Select.vue';
 import Toolbar from '@/ui/Toolbar.vue';
 import { useConfirm } from '@/ui/confirm';
 import { usePageSummary } from '@/ui/nav';
+import { listAuditConns } from '@/utilities/api';
 import { createColumnHelper, tableFeatures, type Col } from '@/ui/table';
-import { CONN_TYPES, LOGIN_OUTCOMES, alarmLabel, authLabel, clipboardDirectionLabel, connTypeLabel, consoleActionLabel, consoleAreaLabel, consoleDetails, fileDirectionLabel, formatTime, likePattern, loginClientLabel, loginOutcomeLabel, machineLabel } from '@/utilities/audit';
+import { CONN_TYPES, LOGIN_OUTCOMES, alarmLabel, authLabel, clipboardDirectionLabel, connStatus, connTypeLabel, consoleActionLabel, consoleAreaLabel, consoleDetails, fileCountLabel, fileDirectionLabel, formatTime, likePattern, loginClientLabel, loginOutcomeLabel, machineLabel, toLocalInput, toSeconds } from '@/utilities/audit';
 
 const PAGE_SIZE = 20;
 const TABS = [
@@ -111,7 +135,13 @@ const summary = usePageSummary();
 const initialKind = TABS.find((t) => t.key === route.query.kind)?.key ?? 'conn';
 const activeTab = ref<Kind>(initialKind);
 const loading = ref(true);
-const deviceFilter = ref(typeof route.query.device === 'string' ? route.query.device : '');
+const str = (v: unknown) => (typeof v === 'string' ? v : '');
+const num = (v: unknown) => (typeof v === 'string' && v !== '' && !Number.isNaN(Number(v)) ? Number(v) : undefined);
+const deviceFilter = ref(str(route.query.device));
+const userFilter = ref(str(route.query.user));
+const viewerFilter = ref(str(route.query.viewer));
+const fromInput = ref(toLocalInput(num(route.query.from)));
+const toInput = ref(toLocalInput(num(route.query.to)));
 const connType = ref<number | ''>('');
 const outcome = ref('');
 const current = ref(1);
@@ -139,19 +169,32 @@ const COLUMNS: Record<Kind, Col<any>[]> = {
     conn: [col('time', 'Start'), col('end', 'End'), col('device', 'Device'), col('viewer', 'Viewer'), col('viewer-machine', 'Viewer machine (self-reported)'),
         col('user', 'User'), col('ip', 'Address'), col('type', 'Type'), col('auth', 'Authentication'), col('note', 'Note')],
     file: [col('time', 'Time'), col('remote', 'Device'), col('peer-id', 'Viewer'), col('user', 'User'), col('file-direction', 'Direction'),
-        col('path', 'Path'), col('files', 'Files'), col('ip', 'Address')],
+        col('path', 'Path'), col('files', 'Files'), col('ip', 'Address'), col('conn', 'Connection')],
     clipboard: [col('time', 'Time'), col('remote', 'Device'), col('peer-id', 'Viewer'), col('user', 'User'), col('clipboard-direction', 'Direction'),
-        col('format', 'Format'), col('size', 'Size'), col('ip', 'Address')],
+        col('format', 'Format'), col('size', 'Size'), col('ip', 'Address'), col('conn', 'Connection')],
     login: [col('time', 'Time'), col('user', 'User'), col('outcome', 'Outcome'), col('client', 'Client'), col('rustdesk-id', 'ID (self-reported)'),
         col('machine', 'Machine (self-reported)'), col('ip', 'Address'), col('login-detail', 'Details')],
     console: [col('time', 'Time'), col('operator', 'Operator'), col('area', 'Area'), col('action', 'Action'), col('console-detail', 'Details')],
-    alarm: [col('time', 'Time'), col('alarm-device', 'Device'), col('user', 'User'), col('alarm-type', 'Type'), col('alarm-detail', 'Details')],
+    alarm: [col('time', 'Time'), col('alarm-device', 'Device'), col('user', 'User'), col('alarm-type', 'Type'), col('alarm-detail', 'Details'), col('conn', 'Connection')],
 };
 const columns = computed(() => COLUMNS[activeTab.value]);
 
 function setKind(kind: Kind): void {
     activeTab.value = kind;
-    router.replace({ query: { ...route.query, kind } });
+    syncQuery();
+}
+
+function syncQuery(): void {
+    const q: Record<string, string> = { kind: activeTab.value };
+    if (deviceFilter.value) q.device = deviceFilter.value;
+    if (activeTab.value === 'conn') {
+        if (userFilter.value) q.user = userFilter.value;
+        if (viewerFilter.value) q.viewer = viewerFilter.value;
+        const f = toSeconds(fromInput.value), t = toSeconds(toInput.value);
+        if (f !== undefined) q.from = String(f);
+        if (t !== undefined) q.to = String(t);
+    }
+    router.replace({ query: q });
 }
 
 function api(): AuditApi {
@@ -162,16 +205,6 @@ function fail(error: any): void {
     loading.value = false;
     console.error(error);
     message.value = `Failed: ${error?.response?.data ?? error}`;
-}
-
-/** `files` is `[name, size][]` (audit-api-spec.md §5); show the count and first names. */
-function fileCountLabel(row: AuditFileLog): string {
-    const pairs: [string, number][] = Array.isArray(row.files) ? row.files : [];
-    const names = pairs.map(([name]) => name);
-    if (names.length === 0) return row.num ? String(row.num) : '';
-    const shown = names.slice(0, 3).join(', ');
-    const count = row.num ?? names.length;
-    return count > names.length ? `${count}: ${shown}, …` : `${count}: ${shown}`;
 }
 
 function alarmDetails(info: any): string {
@@ -188,8 +221,12 @@ function load(): void {
     message.value = '';
     const pattern = likePattern(deviceFilter.value);
     if (activeTab.value === 'conn') {
-        api().auditsConn(current.value, PAGE_SIZE, undefined, pattern, connType.value === '' ? undefined : Number(connType.value))
-            .then((r) => { if (id === requestId) { connRows.value = r.data.data; total.value = r.data.total; loading.value = false; } })
+        listAuditConns(current.value, PAGE_SIZE, {
+            device: pattern, connType: connType.value === '' ? undefined : Number(connType.value),
+            user: likePattern(userFilter.value), viewer: likePattern(viewerFilter.value),
+            from: toSeconds(fromInput.value), to: toSeconds(toInput.value),
+        })
+            .then((r) => { if (id === requestId) { connRows.value = r.data; total.value = r.total; loading.value = false; } })
             .catch((error) => { if (id === requestId) fail(error); });
     } else if (activeTab.value === 'file') {
         api().auditsFile(current.value, PAGE_SIZE, undefined, pattern)
@@ -221,8 +258,9 @@ async function disconnect(row: AuditConnLog): Promise<void> {
 
 watch(total, () => { summary.value = String(total.value); });
 watch([activeTab, connType, outcome], () => { current.value = 1; load(); });
-watch(deviceFilter, () => {
+watch([deviceFilter, userFilter, viewerFilter, fromInput, toInput], () => {
     current.value = 1;
+    syncQuery();
     clearTimeout(filterTimer);
     filterTimer = setTimeout(load, 300);
 });

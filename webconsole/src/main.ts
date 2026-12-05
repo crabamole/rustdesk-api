@@ -40,6 +40,7 @@ const routes = [
             { path: 'devices/:id', name: 'device', component: () => import('@/views/pages/DevicePage.vue') },
             { path: 'viewers', name: 'viewers', component: () => import('@/views/pages/ViewersPage.vue') },
             { path: 'audit', name: 'audit', component: () => import('@/views/pages/AuditPage.vue') },
+            { path: 'audit/conn/:guid', name: 'audit-conn', component: () => import('@/views/pages/AuditConnPage.vue') },
             { path: 'users', name: 'users', component: () => import('@/views/pages/UsersPage.vue') },
             { path: 'groups', name: 'groups', component: () => import('@/views/pages/GroupsPage.vue') },
             { path: 'address-books', name: 'address-books', component: () => import('@/views/pages/AddressBooksPage.vue') },

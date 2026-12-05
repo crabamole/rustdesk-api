@@ -1,3 +1,5 @@
+import type { AuditFileLog } from '@/api';
+
 /*!
 Labels for audit log codes (audit-api-spec §3.2, §5, §6) and login outcomes.
 */
@@ -100,4 +102,42 @@ export function formatTime(unixSeconds?: number): string {
 export function likePattern(text: string): string | undefined {
     const t = text.trim();
     return t === '' ? undefined : t.includes('%') ? t : `%${t}%`;
+}
+
+export type Tone = 'ok' | 'warn' | 'idle';
+
+/** Status of a connection row; a device without heartbeat for 60 s cannot close its connections. */
+export function connStatus(row: { active: boolean; disconnect_requested: boolean; device_online?: boolean; device_last_online?: number }): { text: string; tone: Tone } {
+    if (!row.active) return { text: 'Ended', tone: 'idle' };
+    if (row.disconnect_requested) return { text: 'Disconnecting…', tone: 'warn' };
+    if (row.device_online === false) {
+        const since = row.device_last_online ? ` since ${formatTime(row.device_last_online)}` : '';
+        return { text: `Active · device offline${since}`, tone: 'warn' };
+    }
+    return { text: 'Active', tone: 'ok' };
+}
+
+/** `files` is `[name, size][]` (audit-api-spec.md §5); show the count and first names. */
+export function fileCountLabel(row: AuditFileLog): string {
+    const pairs: [string, number][] = Array.isArray(row.files) ? row.files : [];
+    const names = pairs.map(([name]) => name);
+    if (names.length === 0) return row.num ? String(row.num) : '';
+    const shown = names.slice(0, 3).join(', ');
+    const count = row.num ?? names.length;
+    return count > names.length ? `${count}: ${shown}, …` : `${count}: ${shown}`;
+}
+
+/** A `datetime-local` value, read in the browser's time zone, as Unix seconds. */
+export function toSeconds(local: string): number | undefined {
+    if (!local) return undefined;
+    const t = new Date(local).getTime();
+    return Number.isNaN(t) ? undefined : Math.floor(t / 1000);
+}
+
+/** Unix seconds as a `datetime-local` value in the browser's time zone. */
+export function toLocalInput(seconds?: number): string {
+    if (seconds === undefined) return '';
+    const d = new Date(seconds * 1000);
+    const p = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }

@@ -148,9 +148,10 @@ export interface ConnFilters { device?: string; connType?: number; user?: string
 
 /** Connections, newest first; `device`, `user`, `viewer` are LIKE patterns; `from`/`to` Unix seconds. */
 export function listAuditConns(current: number, pageSize: number, f: ConnFilters): Promise<Page<AuditConnLog>> {
-    return page(new AuditApi(useUserStore().api_configuration).auditsConn(
+    return new AuditApi(useUserStore().api_configuration).auditsConn(
         current, pageSize, undefined, f.device, f.connType, f.user, f.viewer,
-        f.from === undefined ? undefined : String(f.from), f.to === undefined ? undefined : String(f.to)));
+        f.from === undefined ? undefined : String(f.from), f.to === undefined ? undefined : String(f.to))
+        .then((r) => ({ total: r.data.total, data: r.data.data }));
 }
 
 /** One connection with its records (design-console-activity.md); rejects with status 404 for an unknown guid. */
