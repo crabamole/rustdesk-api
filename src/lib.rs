@@ -859,10 +859,11 @@ fn audit_query(
 
 /// # Connection audit log
 ///
-/// Pro-compatible (`audits.py conn`): newest first; `remote` is an SQL LIKE pattern.
+/// Pro-compatible (`audits.py conn`): newest first; `remote` matches the device ID or hostname (LIKE);
+/// ours: `user`, `viewer` (LIKE), `from`/`to` (Unix seconds, connections open in that range).
 #[openapi(tag = "audit")]
 #[allow(non_snake_case)]
-#[get("/api/audits/conn?<current>&<pageSize>&<created_at>&<remote>&<conn_type>")]
+#[get("/api/audits/conn?<current>&<pageSize>&<created_at>&<remote>&<conn_type>&<user>&<viewer>&<from>&<to>")]
 async fn audits_conn(
     state: &State<ApiState>,
     _user: AuthenticatedAdmin,
@@ -871,10 +872,18 @@ async fn audits_conn(
     created_at: Option<String>,
     remote: Option<String>,
     conn_type: Option<i16>,
+    user: Option<String>,
+    viewer: Option<String>,
+    from: Option<String>,
+    to: Option<String>,
 ) -> Result<Json<utils::AuditPage<utils::AuditConnLog>>, (Status, String)> {
     let q = audit_query(current, pageSize, created_at, remote, conn_type)?;
+    let seconds = |name: &str, v: Option<String>| -> Result<Option<i64>, (Status, String)> {
+        v.map(|s| s.parse::<i64>().map_err(|_| (Status::BadRequest, format!("invalid {name} {s:?}")))).transpose()
+    };
+    let f = utils::AuditConnFilter { user, viewer, from: seconds("from", from)?, to: seconds("to", to)? };
     state
-        .list_audit_conns(&q)
+        .list_audit_conns(&q, &f)
         .await
         .map(|(total, data)| Json(utils::AuditPage { total, data }))
         .ok_or((Status::InternalServerError, "cannot read audit log".to_string()))
@@ -3810,6 +3819,45 @@ mod tests {
         assert_eq!(alarms["data"][0]["conn"], second);
         let (_, clips) = get_json(&client, &admin, "/api/audits/clipboard?current=1&pageSize=10&remote=dev-link").await;
         assert_eq!(clips["data"][0]["conn"], second);
+    }
+
+    #[rocket::async_test]
+    async fn test_audit_conn_filters() {
+        let client = test_client().await;
+        let state = client.rocket().state::<ApiState>().unwrap();
+        state.test_register_device("dev-filter", "dXVpZA==").await;
+        state.test_exec_sql("UPDATE peer SET info = '{\"hostname\":\"office-pc-01\"}' WHERE id = 'dev-filter'").await;
+        let admin = login_admin(&client).await;
+        for (cid, ip) in [(1, "203.0.113.10"), (2, "198.51.100.24")] {
+            post_record(&client, "/api/audit/conn", &format!(
+                r#"{{"id":"dev-filter","uuid":"dXVpZA==","conn_id":{cid},"session_id":1,"nonce":"n{cid}","ip":"{ip}","action":"new"}}"#)).await;
+        }
+        // conn 1 ran 10:00-10:30 UTC on 2026-12-01, conn 2 is still open since 11:00.
+        state.test_exec_sql("UPDATE audit_conn_event SET created_at = '2026-12-01 10:00:00+00' WHERE action = 'open' AND (info::jsonb->>'conn_id') = '1' AND remote = 'dev-filter'::bytea").await;
+        state.test_exec_sql("UPDATE audit_conn_event SET created_at = '2026-12-01 11:00:00+00' WHERE action = 'open' AND (info::jsonb->>'conn_id') = '2' AND remote = 'dev-filter'::bytea").await;
+        post_record(&client, "/api/audit/conn", r#"{"id":"dev-filter","uuid":"dXVpZA==","conn_id":1,"session_id":1,"nonce":"c1","action":"close"}"#).await;
+        state.test_exec_sql("UPDATE audit_conn_event SET created_at = '2026-12-01 10:30:00+00' WHERE action = 'close'").await;
+
+        let ids = |b: &serde_json::Value| b["data"].as_array().unwrap().iter().map(|r| r["conn_id"].as_i64().unwrap()).collect::<Vec<_>>();
+        let q = |extra: &str| format!("/api/audits/conn?current=1&pageSize=10&remote=dev-filter{extra}");
+
+        let (_, b) = get_json(&client, &admin, "/api/audits/conn?current=1&pageSize=10&remote=%25office-pc%25").await;
+        assert_eq!(ids(&b), [2, 1], "remote matches the hostname");
+        let (_, b) = get_json(&client, &admin, &q("&viewer=%25198.51.100%25")).await;
+        assert_eq!(ids(&b), [2]);
+        // Started before the range and ended inside it: 10:15 - 10:45.
+        let (_, b) = get_json(&client, &admin, &q("&from=1796120100&to=1796121900")).await;
+        assert_eq!(ids(&b), [1]);
+        // Still open: in every range after its start (2026-12-02 00:00 on).
+        let (_, b) = get_json(&client, &admin, &q("&from=1796169600")).await;
+        assert_eq!(ids(&b), [2]);
+        // Ended before the range: 10:40 - 10:50.
+        let (_, b) = get_json(&client, &admin, &q("&from=1796121600&to=1796122200")).await;
+        assert!(ids(&b).is_empty());
+        let (_, b) = get_json(&client, &admin, &q("&user=%25nobody%25")).await;
+        assert!(ids(&b).is_empty());
+        let (status, _) = get_json(&client, &admin, &q("&from=yesterday")).await;
+        assert_eq!(status, Status::BadRequest);
     }
 
     #[rocket::async_test]

@@ -289,6 +289,18 @@ pub struct AuditQuery {
     pub conn_type: Option<i16>,
 }
 
+/// Ours: extra filters of `GET /api/audits/conn` (docs/design-console-activity.md).
+#[derive(Default, Debug)]
+pub struct AuditConnFilter {
+    /// LIKE pattern on the viewer's user name.
+    pub user: Option<String>,
+    /// LIKE pattern on the viewer ID, viewer name or address.
+    pub viewer: Option<String>,
+    /// Connections open at any time in [from, to] (Unix seconds).
+    pub from: Option<i64>,
+    pub to: Option<i64>,
+}
+
 /// `GET /api/audits/conn` row (audit-api-spec.md §9.2).
 #[derive(Serialize, Debug, JsonSchema)]
 pub struct AuditConnLog {

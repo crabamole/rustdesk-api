@@ -2900,6 +2900,12 @@ impl Database {
         sqlx::query_scalar("SELECT approved_pk FROM peer WHERE id = $1").bind(id).fetch_one(&self.pool).await.expect("approved pk")
     }
 
+    /// Runs one SQL statement. Test-only.
+    #[cfg(any(test, feature = "test-util"))]
+    pub async fn test_exec_sql(&self, sql: &str) {
+        sqlx::query(sql).execute(&self.pool).await.expect("test sql");
+    }
+
     #[cfg(any(test, feature = "test-util"))]
     pub async fn test_age_viewer_device(&self, id: &str, secs: i64) {
         sqlx::query(
@@ -3013,15 +3019,25 @@ impl Database {
     }
 
     /// Admin read API (audit-api-spec.md §9): newest first, `created_at` filters at/after (UTC).
-    pub async fn list_audit_conns(&self, q: &utils::AuditQuery) -> Option<(i64, Vec<utils::AuditConnLog>)> {
+    pub async fn list_audit_conns(&self, q: &utils::AuditQuery, f: &utils::AuditConnFilter) -> Option<(i64, Vec<utils::AuditConnLog>)> {
         const WHERE: &str = "WHERE ($1::text IS NULL OR a.created_at >= ($1::timestamp AT TIME ZONE 'UTC')) \
-             AND ($2::text IS NULL OR convert_from(a.remote, 'UTF8') LIKE $2) \
-             AND ($3::smallint IS NULL OR a.type = $3)";
+             AND ($2::text IS NULL OR convert_from(a.remote, 'UTF8') LIKE $2 \
+                  OR EXISTS (SELECT 1 FROM peer p WHERE p.id = convert_from(a.remote, 'UTF8') \
+                             AND COALESCE(NULLIF(p.info, ''), '{}')::jsonb->>'hostname' LIKE $2)) \
+             AND ($3::smallint IS NULL OR a.type = $3) \
+             AND ($4::text IS NULL OR EXISTS (SELECT 1 FROM \"user\" fu WHERE fu.guid = a.\"user\" AND fu.name LIKE $4)) \
+             AND ($5::text IS NULL OR convert_from(a.local, 'UTF8') LIKE $5 OR a.info->>'peer_name' LIKE $5 OR a.info->>'ip' LIKE $5) \
+             AND ($6::bigint IS NULL OR a.end_time IS NULL OR a.end_time >= to_timestamp($6)) \
+             AND ($7::bigint IS NULL OR a.created_at <= to_timestamp($7))";
 
         let total: i64 = sqlx::query_scalar(&format!("SELECT count(*) FROM audit_conn_state a {WHERE}"))
             .bind(&q.created_at)
             .bind(&q.pattern)
             .bind(q.conn_type)
+            .bind(&f.user)
+            .bind(&f.viewer)
+            .bind(f.from)
+            .bind(f.to)
             .fetch_one(&self.pool)
             .await
             .map_err(|e| log::error!("list_audit_conns count error: {e:?}"))
@@ -3040,11 +3056,15 @@ impl Database {
                (SELECT extract(epoch FROM NULLIF(p.last_online, '')::timestamptz)::bigint FROM peer p WHERE p.id = convert_from(a.remote, 'UTF8')) AS device_last_online \
              FROM audit_conn_state a CROSS JOIN LATERAL (SELECT a.info AS i) j \
              LEFT JOIN \"user\" u ON u.guid = a.\"user\" {WHERE} \
-             ORDER BY a.created_at DESC LIMIT $4 OFFSET $5"
+             ORDER BY a.created_at DESC LIMIT $8 OFFSET $9"
         ))
         .bind(&q.created_at)
         .bind(&q.pattern)
         .bind(q.conn_type)
+        .bind(&f.user)
+        .bind(&f.viewer)
+        .bind(f.from)
+        .bind(f.to)
         .bind(q.limit)
         .bind(q.offset)
         .fetch_all(&self.pool)

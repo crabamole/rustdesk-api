@@ -448,6 +448,12 @@ impl ApiState {
         self.db.test_peer_info(id).await
     }
 
+    /// Runs one SQL statement. Test-only.
+    #[cfg(any(test, feature = "test-util"))]
+    pub async fn test_exec_sql(&self, sql: &str) {
+        self.db.test_exec_sql(sql).await;
+    }
+
     /// Makes a recorded viewer machine `secs` older (all its times). Test-only.
     #[cfg(any(test, feature = "test-util"))]
     pub async fn test_age_viewer_device(&self, id: &str, secs: i64) {
@@ -1015,8 +1021,8 @@ impl ApiState {
     }
 
     /// Admin read API (audit-api-spec.md §9).
-    pub async fn list_audit_conns(&self, q: &utils::AuditQuery) -> Option<(i64, Vec<utils::AuditConnLog>)> {
-        self.db.list_audit_conns(q).await
+    pub async fn list_audit_conns(&self, q: &utils::AuditQuery, f: &utils::AuditConnFilter) -> Option<(i64, Vec<utils::AuditConnLog>)> {
+        self.db.list_audit_conns(q, f).await
     }
 
     pub async fn get_audit_conn_detail(&self, guid: &[u8]) -> Option<Option<utils::AuditConnDetail>> {
@@ -2043,7 +2049,7 @@ mod tests {
         state.test_register_device("dev9", "dXVpZA==").await;
         state.audit_conn(&conn_record(r#"{"action":"new","ip":"10.0.0.1","id":"dev9","uuid":"dXVpZA==","conn_id":7,"session_id":0,"nonce":"n-dc"}"#)).await.unwrap();
         let q = utils::AuditQuery { offset: 0, limit: 10, created_at: None, pattern: Some("dev9".into()), conn_type: None };
-        let row = state.list_audit_conns(&q).await.unwrap().1.remove(0);
+        let row = state.list_audit_conns(&q, &utils::AuditConnFilter::default()).await.unwrap().1.remove(0);
         assert!(!row.disconnect_requested);
         let guid = utils::uuid_into_guid(&row.guid).unwrap();
 
@@ -2052,7 +2058,7 @@ mod tests {
 
         let target = state.request_disconnect(&guid).await.unwrap();
         assert_eq!((target.device.as_str(), target.conn_id, target.ended), ("dev9", Some(7), false));
-        assert!(state.list_audit_conns(&q).await.unwrap().1[0].disconnect_requested);
+        assert!(state.list_audit_conns(&q, &utils::AuditConnFilter::default()).await.unwrap().1[0].disconnect_requested);
 
         assert_eq!(state.disconnects_for_heartbeat(&hb("dev9", "dXVpZA==", vec![7, 8])).await, vec![7]);
         assert_eq!(state.disconnects_for_heartbeat(&hb("dev9", "dXVpZA==", vec![8])).await, Vec::<i64>::new(), "not listed");
