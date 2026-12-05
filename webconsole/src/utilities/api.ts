@@ -9,7 +9,7 @@ This website use:
 
 import { Configuration, SoftwareApi, UserApi, UserListResponse } from "@/api";
 import { GroupApi, Group, PeerApi, Peer, PeerDetail, Admission, AdmissionWebhookInfo } from '@/api';
-import { AuditApi, AuditExportResponse, AuditExportSettingsUpdate, AuditRetentionResponse, AuditRetentionUpdate, ExportTestResult } from '@/api';
+import { AuditApi, AuditConnDetail, AuditConnLog, AuditExportResponse, AuditExportSettingsUpdate, AuditRetentionResponse, AuditRetentionUpdate, ExportTestResult } from '@/api';
 import { useUserStore } from "@/stores/sctgDeskStore";
 
 /**
@@ -142,4 +142,18 @@ export function stopAuditExport(): Promise<AuditExportResponse> {
 
 export function testAuditExport(): Promise<ExportTestResult> {
     return new AuditApi(useUserStore().api_configuration).auditExportTest().then((r) => r.data);
+}
+
+export interface ConnFilters { device?: string; connType?: number; user?: string; viewer?: string; from?: number; to?: number }
+
+/** Connections, newest first; `device`, `user`, `viewer` are LIKE patterns; `from`/`to` Unix seconds. */
+export function listAuditConns(current: number, pageSize: number, f: ConnFilters): Promise<Page<AuditConnLog>> {
+    return page(new AuditApi(useUserStore().api_configuration).auditsConn(
+        current, pageSize, undefined, f.device, f.connType, f.user, f.viewer,
+        f.from === undefined ? undefined : String(f.from), f.to === undefined ? undefined : String(f.to)));
+}
+
+/** One connection with its records (design-console-activity.md); rejects with status 404 for an unknown guid. */
+export function getAuditConn(guid: string): Promise<AuditConnDetail> {
+    return new AuditApi(useUserStore().api_configuration).auditsConnDetail(guid).then((r) => r.data);
 }

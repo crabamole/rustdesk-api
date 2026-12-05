@@ -24,6 +24,8 @@ export * from './audit-alarm-log';
 export * from './audit-alarm-request';
 export * from './audit-clipboard-log';
 export * from './audit-clipboard-request';
+export * from './audit-conn-detail';
+export * from './audit-conn-event';
 export * from './audit-conn-log';
 export * from './audit-conn-request';
 export * from './audit-console-log';

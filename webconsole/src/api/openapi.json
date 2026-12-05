@@ -503,7 +503,7 @@
           "audit"
         ],
         "summary": "Connection audit log",
-        "description": "Pro-compatible (`audits.py conn`): newest first; `remote` is an SQL LIKE pattern.",
+        "description": "Pro-compatible (`audits.py conn`): newest first; `remote` matches the device ID or hostname (LIKE); ours: `user`, `viewer` (LIKE), `from`/`to` (Unix seconds, connections open in that range).",
         "operationId": "audits_conn",
         "parameters": [
           {
@@ -548,6 +548,38 @@
               "format": "int16",
               "nullable": true
             }
+          },
+          {
+            "name": "user",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          {
+            "name": "viewer",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
           }
         ],
         "responses": {
@@ -570,6 +602,46 @@
                 }
               }
             }
+          }
+        },
+        "security": [
+          {
+            "authorization_admin": []
+          }
+        ]
+      }
+    },
+    "/api/audits/conn/{guid}": {
+      "get": {
+        "tags": [
+          "audit"
+        ],
+        "summary": "One connection with its records",
+        "description": "Ours: the connection and its events, file, clipboard and alarm records, oldest first, at most 1000. 404 for an unknown connection.",
+        "operationId": "audits_conn_detail",
+        "parameters": [
+          {
+            "name": "guid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditConnDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": ""
           }
         },
         "security": [
@@ -3957,6 +4029,7 @@
         "required": [
           "active",
           "created_at",
+          "device_online",
           "disconnect_requested",
           "guid",
           "remote"
@@ -4045,7 +4118,61 @@
           "disconnect_requested": {
             "description": "An admin asked the device to close this connection.",
             "type": "boolean"
+          },
+          "device_online": {
+            "description": "The device sent a heartbeat in the last 60 s (the device list's online rule).",
+            "type": "boolean"
+          },
+          "device_last_online": {
+            "description": "The device's last heartbeat, Unix seconds.",
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
           }
+        }
+      },
+      "AuditConnDetail": {
+        "description": "`GET /api/audits/conn/<guid>`: one connection and its records, oldest first (docs/design-console-activity.md).",
+        "type": "object",
+        "required": [
+          "conn",
+          "events",
+          "truncated"
+        ],
+        "properties": {
+          "conn": {
+            "$ref": "#/components/schemas/AuditConnLog"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditConnEvent"
+            }
+          },
+          "truncated": {
+            "description": "More than `AUDIT_CONN_EVENT_LIMIT` events exist; `events` holds the first ones.",
+            "type": "boolean"
+          }
+        }
+      },
+      "AuditConnEvent": {
+        "type": "object",
+        "required": [
+          "kind",
+          "row",
+          "time"
+        ],
+        "properties": {
+          "time": {
+            "description": "Unix seconds.",
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "description": "`conn`, `file`, `clipboard` or `alarm`.",
+            "type": "string"
+          },
+          "row": {}
         }
       },
       "AdmissionRequest": {
@@ -4411,6 +4538,11 @@
           "remote": {
             "type": "string"
           },
+          "remote_name": {
+            "description": "The device's hostname, when it reported one.",
+            "type": "string",
+            "nullable": true
+          },
           "peer_id": {
             "type": "string",
             "nullable": true
@@ -4444,6 +4576,11 @@
           "created_at": {
             "type": "integer",
             "format": "int64"
+          },
+          "conn": {
+            "description": "The connection this record belongs to (docs/design-console-activity.md), or null.",
+            "type": "string",
+            "nullable": true
           }
         }
       },
@@ -4487,6 +4624,10 @@
             "type": "string",
             "nullable": true
           },
+          "device_name": {
+            "type": "string",
+            "nullable": true
+          },
           "user": {
             "type": "string",
             "nullable": true
@@ -4495,6 +4636,11 @@
           "created_at": {
             "type": "integer",
             "format": "int64"
+          },
+          "conn": {
+            "description": "The connection this record belongs to (docs/design-console-activity.md), or null.",
+            "type": "string",
+            "nullable": true
           }
         }
       },
@@ -4536,6 +4682,11 @@
           "remote": {
             "type": "string"
           },
+          "remote_name": {
+            "description": "The device's hostname, when it reported one.",
+            "type": "string",
+            "nullable": true
+          },
           "peer_id": {
             "type": "string",
             "nullable": true
@@ -4570,6 +4721,11 @@
           "created_at": {
             "type": "integer",
             "format": "int64"
+          },
+          "conn": {
+            "description": "The connection this record belongs to (docs/design-console-activity.md), or null.",
+            "type": "string",
+            "nullable": true
           }
         }
       },
