@@ -571,9 +571,10 @@ impl Database {
                 String::from_utf8(uuid_decoded.clone())
             );
             let res = sqlx::query(
-                "UPDATE peer SET last_online = current_timestamp WHERE uuid = $1",
+                "UPDATE peer SET last_online = current_timestamp, policy_modified_at = $2 WHERE uuid = $1",
             )
             .bind(&uuid_decoded)
+            .bind(heartbeat.modified_at as i64)
             .execute(&self.pool)
             .await;
             if res.is_err() {
@@ -3500,7 +3501,7 @@ mod tests {
                 .fetch_all(&first.pool)
                 .await
                 .unwrap();
-        assert_eq!(applied, (1..=21).map(|v| (v, true)).collect::<Vec<_>>());
+        assert_eq!(applied, (1..=22).map(|v| (v, true)).collect::<Vec<_>>());
         first.pool.close().await;
 
         // Second start on the same database must not fail or duplicate rows.
@@ -4400,6 +4401,24 @@ mod tests {
         };
         let result = db.update_heartbeat(hb).await;
         assert!(result.is_none());
+    });
+
+    db_test!(heartbeat_stores_policy_stamp, |db| {
+        db.test_register_device("stamp-peer", "c3RhbXA=").await;
+        let hb = utils::HeartbeatRequest {
+            id: "stamp-peer".into(),
+            modified_at: 42,
+            uuid: "c3RhbXA=".into(),
+            ver: 0,
+            conns: vec![],
+        };
+        assert!(db.update_heartbeat(hb).await.is_some());
+        let stamp: Option<i64> =
+            sqlx::query_scalar("SELECT policy_modified_at FROM peer WHERE id = 'stamp-peer'")
+                .fetch_one(&db.pool)
+                .await
+                .unwrap();
+        assert_eq!(stamp, Some(42));
     });
 
     db_test!(smallint_columns_decode_correctly, |db| {
