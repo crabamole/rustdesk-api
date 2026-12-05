@@ -1,6 +1,6 @@
 # Console devices: device list and device detail page
 
-Status: design, approved 2026-12-05.
+Status: implemented 2026-12-05, not released.
 
 Part 2 of the console revamp (see `design-console-foundation.md`). Part 1 put every page on one
 visual system. This part adds a device detail page and makes the device list more useful.
