@@ -2501,6 +2501,24 @@ impl Database {
         Some(rows.first().copied())
     }
 
+    /// Sets the enabled flag (`status`, 0 = disabled) of the device with `guid`. None on error,
+    /// Some(None) for an unknown or malformed guid, else its ID and the status it had.
+    pub async fn set_peer_status(&self, guid: &str, status: i16) -> Option<Option<(String, i16)>> {
+        let Some(guid) = utils::uuid_into_guid(guid) else { return Some(None) };
+        let rows: Vec<(String, i16)> = sqlx::query_as(
+            "UPDATE peer p SET status = $2 \
+             FROM (SELECT guid, id, status FROM peer WHERE guid = $1 FOR UPDATE) old \
+             WHERE p.guid = old.guid RETURNING old.id, old.status",
+        )
+        .bind(guid)
+        .bind(status)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| log::error!("set_peer_status error: {e:?}"))
+        .ok()?;
+        Some(rows.into_iter().next())
+    }
+
     /// The admission state of device `id` registered from machine `uuid`.
     pub async fn peer_admission(&self, id: &str, uuid: &[u8]) -> Option<i16> {
         sqlx::query_scalar("SELECT admission FROM peer WHERE id = $1 AND uuid = $2")

@@ -689,6 +689,11 @@ impl ApiState {
         Some(old.and_then(Admission::from_code))
     }
 
+    /// Sets the enabled flag of the device with `guid`; see `Database::set_peer_status`.
+    pub async fn set_device_status(&self, guid: &str, status: i16) -> Option<Option<(String, i16)>> {
+        self.db.set_peer_status(guid, status).await
+    }
+
     /// Device `id`'s admission state, for its heartbeat; `uuid` is base64 as in the request.
     pub async fn device_admission(&self, id: &str, uuid: &str) -> Option<Admission> {
         let uuid = base64::prelude::BASE64_STANDARD.decode(uuid).ok()?;

@@ -321,6 +321,8 @@ pub fn api_routes() -> (Vec<rocket::Route>, rocket_okapi::okapi::openapi3::OpenA
         audits_conn_disconnect,
         peer_reset_key,
         peer_admission,
+        device_disable,
+        device_enable,
         peer_admission_check,
         admission_webhook_info,
         audit_retention_get,
@@ -945,6 +947,35 @@ async fn peer_admission(
             .await;
     }
     Ok(())
+}
+
+/// Sets a device's enabled flag and logs a change.
+async fn set_device_enabled(state: &ApiState, user: &AuthenticatedAdmin, guid: &str, enabled: bool) -> Result<(), Status> {
+    let status = i16::from(enabled);
+    let (id, old) = state.set_device_status(guid, status).await.ok_or(Status::InternalServerError)?.ok_or(Status::NotFound)?;
+    if old != status {
+        let iop = if enabled { utils::console_log::IOP_ENABLE_DEVICES } else { utils::console_log::IOP_DISABLE_DEVICES };
+        state.log_console(Some(&user.info.user_id), utils::console_log::TYP_DEVICE, iop, serde_json::json!({ "device": id })).await;
+    }
+    Ok(())
+}
+
+/// # Disable a device
+///
+/// Admin-only. Sets the device's enabled flag to 0: hbbs refuses connections to it. 404 for an unknown guid.
+#[openapi(tag = "peer")]
+#[post("/api/devices/<guid>/disable")]
+async fn device_disable(state: &State<ApiState>, user: AuthenticatedAdmin, guid: &str) -> Result<(), Status> {
+    set_device_enabled(state, &user, guid, false).await
+}
+
+/// # Enable a device
+///
+/// Admin-only. Sets the device's enabled flag to 1. 404 for an unknown guid.
+#[openapi(tag = "peer")]
+#[post("/api/devices/<guid>/enable")]
+async fn device_enable(state: &State<ApiState>, user: AuthenticatedAdmin, guid: &str) -> Result<(), Status> {
+    set_device_enabled(state, &user, guid, true).await
 }
 
 /// Result of an admission webhook check.
@@ -4227,6 +4258,47 @@ mod tests {
         let (_, body) = get_json(&client, &admin, "/api/peers/dev-admin").await;
         assert_eq!(body["policy"]["up_to_date"], true);
         assert_eq!(body["policy"]["policy_modified_at"], stamp);
+    }
+
+    async fn device_rows(client: &Client, admin: &str, iop: i64) -> usize {
+        let (_, body) = get_json(client, admin, "/api/audits/console?current=1&pageSize=100").await;
+        body["data"].as_array().unwrap().iter().filter(|r| r["iop"] == iop && r["info"]["device"] == "dev-user").count()
+    }
+
+    async fn post_device(client: &Client, token: &str, guid: &str, action: &str) -> Status {
+        client.post(format!("/api/devices/{guid}/{action}")).header(auth_header(token)).dispatch().await.status()
+    }
+
+    #[rocket::async_test]
+    async fn test_device_disable_and_enable() {
+        let client = test_client().await;
+        let (admin, user) = owned_devices(&client).await;
+        let (_, detail) = get_json(&client, &admin, "/api/peers/dev-user").await;
+        let guid = detail["guid"].as_str().unwrap().to_string();
+
+        assert_eq!(post_device(&client, &user, &guid, "disable").await, Status::Unauthorized);
+        for action in ["disable", "enable"] {
+            assert_eq!(post_device(&client, &admin, "00000000-0000-0000-0000-000000000000", action).await, Status::NotFound);
+            assert_eq!(post_device(&client, &admin, "not-a-guid", action).await, Status::NotFound);
+        }
+
+        assert_eq!(post_device(&client, &admin, &guid, "disable").await, Status::Ok);
+        let (_, body) = get_json(&client, &admin, "/api/peer-list?current=1&pageSize=100").await;
+        let row = body["data"].as_array().unwrap().iter().find(|p| p["id"] == "dev-user").unwrap().clone();
+        assert_eq!(row["status"], 0);
+        let (_, body) = get_json(&client, &user, "/api/peers?current=1&pageSize=100&status=1").await;
+        assert!(peer_ids(&body).is_empty());
+        let (_, body) = get_json(&client, &user, "/api/peers?current=1&pageSize=100").await;
+        assert_eq!(peer_ids(&body), ["dev-user"]);
+        assert_eq!(device_rows(&client, &admin, 9).await, 1);
+
+        assert_eq!(post_device(&client, &admin, &guid, "disable").await, Status::Ok);
+        assert_eq!(device_rows(&client, &admin, 9).await, 1, "no change, no row");
+
+        assert_eq!(post_device(&client, &admin, &guid, "enable").await, Status::Ok);
+        let (_, body) = get_json(&client, &user, "/api/peers?current=1&pageSize=100&status=1").await;
+        assert_eq!(peer_ids(&body), ["dev-user"]);
+        assert_eq!(device_rows(&client, &admin, 8).await, 1);
     }
 
     #[rocket::async_test]

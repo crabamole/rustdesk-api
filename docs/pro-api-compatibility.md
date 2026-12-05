@@ -101,8 +101,8 @@ Upstream clients log in by polling `GET /api/oidc/auth-query`; that login is not
 | Method | Path | Source | Status | Notes |
 |---|---|---|---|---|
 | GET | /api/devices | [S] `devices.py` | missing | no `/api/devices*` route exists |
-| POST | /api/devices/{guid}/disable | [S] `devices.py` | missing | |
-| POST | /api/devices/{guid}/enable | [S] `devices.py` | missing | |
+| POST | /api/devices/{guid}/disable | [S] `devices.py` | implemented | admin-only; sets the device's enabled flag (peer.status); hbbs refuses connections to a disabled device with or without admission; console log iop 9/8 |
+| POST | /api/devices/{guid}/enable | [S] `devices.py` | implemented | admin-only; sets the device's enabled flag (peer.status); hbbs refuses connections to a disabled device with or without admission; console log iop 9/8 |
 | DELETE | /api/devices/{guid} | [S] `devices.py` | missing | |
 | POST | /api/devices/{guid}/assign | [S] `devices.py` | missing | |
 
