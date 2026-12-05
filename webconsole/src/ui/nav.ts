@@ -19,3 +19,7 @@ export const navGroups = [
 const KEY = Symbol('pageSummary');
 export function providePageSummary(): Ref<string> { const s = ref(''); provide(KEY, s); return s; }
 export function usePageSummary(): Ref<string> { return inject<Ref<string>>(KEY, ref('')); }
+const TITLE = Symbol('pageTitle');
+/** A page may set the top bar title (the device page shows the hostname); empty means the nav item name. */
+export function providePageTitle(): Ref<string> { const t = ref(''); provide(TITLE, t); return t; }
+export function usePageTitle(): Ref<string> { return inject<Ref<string>>(TITLE, ref('')); }

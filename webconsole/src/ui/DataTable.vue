@@ -14,7 +14,8 @@
         <tr v-else-if="error"><td :colspan="cols" class="px-2 py-3 text-danger">{{ error }}</td></tr>
         <tr v-else-if="!rows.length"><td :colspan="cols" class="px-2 py-6 text-center text-muted">{{ empty }}</td></tr>
         <tr v-for="r in loading || error ? [] : table.getRowModel().rows" :key="r.id" :data-testid="rowTestid"
-          class="border-b border-line/60 last:border-b-0 hover:bg-panel">
+          :class="['border-b border-line/60 last:border-b-0 hover:bg-panel', clickable ? 'cursor-pointer' : '']"
+          @click="clickable && emit('rowClick', r.original)">
           <td v-for="c in r.getVisibleCells()" :key="c.id" class="h-7 px-2 py-1 align-middle">
             <slot :name="`cell-${c.column.id}`" :row="r.original"><FlexRender :cell="c" /></slot>
           </td>
@@ -27,13 +28,15 @@
 import { computed } from 'vue';
 import { useTable, FlexRender } from '@tanstack/vue-table';
 import { tableFeatures, type Col } from './table';
-const props = defineProps<{ columns: Col<T>[]; rows: T[]; rowKey: (r: T) => string; loading?: boolean; error?: string; empty: string; testid?: string; rowTestid?: string }>();
+const props = defineProps<{ columns: Col<T>[]; rows: T[]; rowKey: (r: T) => string; loading?: boolean; error?: string; empty: string; testid?: string; rowTestid?: string; hidden?: string[]; clickable?: boolean }>();
+const emit = defineEmits<{ rowClick: [row: T] }>();
+const shown = computed(() => props.columns.filter((c) => !props.hidden?.includes(c.id as string)));
 const table = useTable({
   features: tableFeatures,
-  columns: computed(() => props.columns),
+  columns: shown,
   data: computed(() => props.rows),
   getRowId: (r: T) => props.rowKey(r),
   manualSorting: true,
 });
-const cols = computed(() => props.columns.length);
+const cols = computed(() => shown.value.length);
 </script>

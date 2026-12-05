@@ -7,6 +7,7 @@
       <div class="px-2 pb-1 text-[10px] font-medium uppercase tracking-wider text-muted" aria-hidden="true">{{ g.label }}</div>
       <RouterLink v-for="it in g.items" :key="it.to" :to="it.to" @click="emit('navigate')"
         class="block rounded px-2 py-1 text-[13px] text-muted hover:bg-line hover:text-fg"
+        :class="route.path.startsWith(it.to + '/') ? '!bg-line !text-fg shadow-[inset_2px_0_0_rgb(var(--accent))]' : ''"
         active-class="!bg-line !text-fg shadow-[inset_2px_0_0_rgb(var(--accent))]">{{ it.name }}</RouterLink>
     </div>
     <div class="mt-auto px-2 pt-3 text-[11px] leading-4 text-muted">
@@ -18,7 +19,9 @@
   </nav>
 </template>
 <script setup lang="ts">
+import { useRoute } from 'vue-router';
 import { navGroups } from './nav';
+const route = useRoute();
 const logo = new URL('../assets/crabamole.svg', import.meta.url).href;
 defineProps<{ version: string }>();
 const emit = defineEmits<{ navigate: [] }>();
