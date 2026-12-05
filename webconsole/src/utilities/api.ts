@@ -8,7 +8,7 @@ This website use:
 */
 
 import { Configuration, SoftwareApi, UserApi, UserListResponse } from "@/api";
-import { GroupApi, Group, PeerApi, Peer, Admission, AdmissionWebhookInfo } from '@/api';
+import { GroupApi, Group, PeerApi, Peer, PeerDetail, Admission, AdmissionWebhookInfo } from '@/api';
 import { AuditApi, AuditExportResponse, AuditExportSettingsUpdate, AuditRetentionResponse, AuditRetentionUpdate, ExportTestResult } from '@/api';
 import { useUserStore } from "@/stores/sctgDeskStore";
 
@@ -55,8 +55,13 @@ export function searchGroupNames(q: string): Promise<Option[]> {
 }
 
 /** One page of devices ordered by ID; `q` matches the ID or hostname, `admission` is 0 pending, 1 admitted, 2 rejected. */
-export function listPeers(current: number, pageSize: number, q = "", admission?: number): Promise<Page<Peer>> {
-    return page(new PeerApi(useUserStore().api_configuration).peerList(current, pageSize, undefined, admission, q || undefined));
+export function listPeers(current: number, pageSize: number, q = "", admission?: number, online?: boolean): Promise<Page<Peer>> {
+    return page(new PeerApi(useUserStore().api_configuration).peerList(current, pageSize, undefined, admission, q || undefined, online));
+}
+
+/** One device for the device page (design-console-devices.md); rejects with status 404 for an unknown ID. */
+export function getPeer(id: string): Promise<PeerDetail> {
+    return new PeerApi(useUserStore().api_configuration).peerDetail(id).then((r) => r.data);
 }
 
 /** Sets the admission state of device `id` (design-device-admission.md). */

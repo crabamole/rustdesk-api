@@ -2147,6 +2147,14 @@
               "type": "string",
               "nullable": true
             }
+          },
+          {
+            "name": "online",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "nullable": true
+            }
           }
         ],
         "responses": {
@@ -2161,6 +2169,46 @@
             }
           },
           "404": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "authorization_admin": []
+          }
+        ]
+      }
+    },
+    "/api/peers/{id}": {
+      "get": {
+        "tags": [
+          "peer"
+        ],
+        "summary": "One device",
+        "description": "Admin only. The device page of the console: the list fields, admission times, the user signed in on the device and its policy state. 404 for an unknown ID.",
+        "operationId": "peer_detail",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeerDetail"
+                }
+              }
+            }
+          },
+          "default": {
             "description": ""
           }
         },
@@ -3779,6 +3827,21 @@
           "nonce": {
             "default": "",
             "type": "string"
+          },
+          "content": {
+            "description": "The clipboard text, while the heartbeat's `audit_content` is on (docs/design-audit-export.md). Passed to the audit export only; never stored or logged.",
+            "default": null,
+            "type": "string",
+            "nullable": true
+          },
+          "content_truncated": {
+            "default": false,
+            "type": "boolean"
+          },
+          "content_dropped": {
+            "description": "Older devices: `content` was left out because the call would have exceeded the request limit.",
+            "default": false,
+            "type": "boolean"
           }
         }
       },
@@ -4128,27 +4191,6 @@
           }
         }
       },
-      "AuditExportSettingsUpdate": {
-        "description": "Body of `PUT /api/audit/export/settings`.",
-        "type": "object",
-        "required": [
-          "content",
-          "payload_kib"
-        ],
-        "properties": {
-          "content": {
-            "description": "Clipboard text goes out too (best effort, never stored).",
-            "type": "boolean"
-          },
-          "payload_kib": {
-            "description": "The largest OTLP request the receiver accepts, in KiB (16 to 2048).",
-            "type": "integer",
-            "format": "uint32",
-            "minimum": 0.0
-          }
-        },
-        "additionalProperties": false
-      },
       "ExportPositions": {
         "description": "The `audit_export_position` setting: one position per kind key, and the exporter's state.",
         "type": "object",
@@ -4231,6 +4273,27 @@
             "nullable": true
           }
         }
+      },
+      "AuditExportSettingsUpdate": {
+        "description": "Body of `PUT /api/audit/export/settings`.",
+        "type": "object",
+        "required": [
+          "content",
+          "payload_kib"
+        ],
+        "properties": {
+          "content": {
+            "description": "Clipboard text goes out too (best effort, never stored).",
+            "type": "boolean"
+          },
+          "payload_kib": {
+            "description": "The largest OTLP request the receiver accepts, in KiB (16 to 2048).",
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0.0
+          }
+        },
+        "additionalProperties": false
       },
       "AuditExportStart": {
         "description": "Body of `POST /api/audit/export/start`: `continue`, `now` or an RFC 3339 time.",
@@ -5139,6 +5202,99 @@
           },
           "ip": {
             "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "PeerDetail": {
+        "description": "One device for the console's device page (design-console-devices.md).",
+        "type": "object",
+        "required": [
+          "admission",
+          "guid",
+          "id",
+          "info",
+          "last_online",
+          "policy",
+          "same_user_access",
+          "status",
+          "strategy_name"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "admission_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "admission_by": {
+            "type": "string",
+            "nullable": true
+          },
+          "signed_in": {
+            "description": "The user whose live login owns the device (rustdesk design-same-user-access.md), if any.",
+            "type": "string",
+            "nullable": true
+          },
+          "same_user_access": {
+            "type": "boolean"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/PeerPolicyState"
+          },
+          "guid": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "strategy_name": {
+            "type": "string"
+          },
+          "last_online": {
+            "type": "string"
+          },
+          "info": {
+            "$ref": "#/components/schemas/PeerInfo"
+          },
+          "admission": {
+            "$ref": "#/components/schemas/Admission"
+          },
+          "admission_webhook_at": {
+            "description": "When the admission webhook was last called for this device, and its result.",
+            "type": "string",
+            "nullable": true
+          },
+          "admission_webhook_result": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "PeerPolicyState": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "policy_modified_at": {
+            "description": "The policy stamp the device reported in its last heartbeat.",
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "up_to_date": {
+            "description": "None when the device has reported no stamp.",
+            "type": "boolean",
             "nullable": true
           }
         }
