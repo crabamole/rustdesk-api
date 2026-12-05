@@ -3836,7 +3836,7 @@ mod tests {
         state.test_exec_sql("UPDATE audit_conn_event SET created_at = '2026-12-01 10:00:00+00' WHERE action = 'open' AND (info::jsonb->>'conn_id') = '1' AND remote = 'dev-filter'::bytea").await;
         state.test_exec_sql("UPDATE audit_conn_event SET created_at = '2026-12-01 11:00:00+00' WHERE action = 'open' AND (info::jsonb->>'conn_id') = '2' AND remote = 'dev-filter'::bytea").await;
         post_record(&client, "/api/audit/conn", r#"{"id":"dev-filter","uuid":"dXVpZA==","conn_id":1,"session_id":1,"nonce":"c1","action":"close"}"#).await;
-        state.test_exec_sql("UPDATE audit_conn_event SET created_at = '2026-12-01 10:30:00+00' WHERE action = 'close'").await;
+        state.test_exec_sql("UPDATE audit_conn_event SET created_at = '2026-12-01 10:30:00+00' WHERE action = 'close' AND conn_guid IN (SELECT guid FROM audit_conn_event WHERE action = 'open' AND remote = 'dev-filter'::bytea AND info::jsonb->>'conn_id' = '1')").await;
 
         let ids = |b: &serde_json::Value| b["data"].as_array().unwrap().iter().map(|r| r["conn_id"].as_i64().unwrap()).collect::<Vec<_>>();
         let q = |extra: &str| format!("/api/audits/conn?current=1&pageSize=10&remote=dev-filter{extra}");
