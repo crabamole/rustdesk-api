@@ -67,10 +67,10 @@ Recent activity                                   Open in Audit log →
   as the list's row menu.
 - **Cards**: Identity, Admission, Access. Key–value lists on the tokens; a value the device never
   sent shows "—". Two columns at 768 px and wider, one column below.
-- **Recent activity**: tabs Connections, Files, Alarms; the last 5 records of each, with the same
-  column definitions as the Audit log page (`utilities/audit.ts`). "Open in Audit log" goes to
-  `/ui/audit?kind=<tab>&remote=<id>`; the Audit log page reads `remote` (and `device` for alarms)
-  from the URL into its device filter.
+- **Recent activity**: tabs Connections, Files, Alarms; the last 5 records of each, in compact
+  columns that use the Audit log page's label helpers (`utilities/audit.ts`). "Open in Audit log" goes to
+  `/ui/audit?kind=<tab>&device=<id>`; the Audit log page reads `device` from the URL into its
+  device filter (one filter for every kind).
 - **States**: unknown ID shows "Device not found" with a link to the list; a failed load shows the
   error and Retry; after an action the page loads again and shows a toast.
 

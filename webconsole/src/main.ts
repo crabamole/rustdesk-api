@@ -37,6 +37,7 @@ const routes = [
         children: [
             { path: 'dashboard', name: 'dashboard', component: () => import('@/views/pages/DashboardPage.vue') },
             { path: 'devices', name: 'devices', component: () => import('@/views/pages/DevicesPage.vue') },
+            { path: 'devices/:id', name: 'device', component: () => import('@/views/pages/DevicePage.vue') },
             { path: 'viewers', name: 'viewers', component: () => import('@/views/pages/ViewersPage.vue') },
             { path: 'audit', name: 'audit', component: () => import('@/views/pages/AuditPage.vue') },
             { path: 'users', name: 'users', component: () => import('@/views/pages/UsersPage.vue') },

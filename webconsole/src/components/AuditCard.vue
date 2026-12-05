@@ -111,7 +111,7 @@ const summary = usePageSummary();
 const initialKind = TABS.find((t) => t.key === route.query.kind)?.key ?? 'conn';
 const activeTab = ref<Kind>(initialKind);
 const loading = ref(true);
-const deviceFilter = ref('');
+const deviceFilter = ref(typeof route.query.device === 'string' ? route.query.device : '');
 const connType = ref<number | ''>('');
 const outcome = ref('');
 const current = ref(1);
