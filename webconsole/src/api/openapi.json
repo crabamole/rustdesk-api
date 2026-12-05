@@ -1012,6 +1012,43 @@
         ]
       }
     },
+    "/api/overview": {
+      "get": {
+        "tags": [
+          "audit"
+        ],
+        "summary": "Dashboard overview",
+        "description": "Admin only, ours (docs/design-console-dashboard.md). Device counts (total, online in the last 60 seconds, pending admission), connections with no end, alarms of the last 24 hours, the audit export state and lag, and the server switches set in the chart.",
+        "operationId": "overview",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Overview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "authorization_admin": []
+          }
+        ]
+      }
+    },
     "/api/audit/export/settings": {
       "put": {
         "tags": [
@@ -2371,79 +2408,6 @@
             }
           },
           "default": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "authorization_admin": []
-          }
-        ]
-      }
-    },
-    "/api/peers/count/{platform}": {
-      "get": {
-        "tags": [
-          "peer"
-        ],
-        "summary": "Count Peers per platform",
-        "description": "Admin-only. This function is an API endpoint that retrieves the count of peers per platform. It is tagged with \"peer\" for OpenAPI documentation.\n\n## Parameters\n\n- `platform`: The platform to filter the peers by (windows, macos, linux, android or all). <br>\n\n## Returns\n\nIf successful, this function returns a `Json<PeersCountResponse>` object, which includes the total number of peers for the specified platform.  <br>",
-        "operationId": "peers_count",
-        "parameters": [
-          {
-            "name": "platform",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PeersCountResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "authorization_admin": []
-          }
-        ]
-      }
-    },
-    "/api/peers/cpus": {
-      "get": {
-        "tags": [
-          "peer"
-        ],
-        "summary": "Get the List of cpus used by the peers",
-        "description": "Admin-only. This function is an API endpoint that retrieves the count of cpus used by the peers. It is tagged with \"peer\" for OpenAPI documentation.\n\n## Parameters\n\n## Returns\n\nIf successful, this function returns a `Json<Vec<CpuCount>>` object, which includes the total number of cpus used by the peers.  <br>",
-        "operationId": "peers_cpus",
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/CpuCount"
-                  }
-                }
-              }
-            }
-          },
-          "404": {
             "description": ""
           }
         },
@@ -4491,6 +4455,112 @@
           }
         }
       },
+      "Overview": {
+        "description": "Device, connection and alarm counts of the dashboard.",
+        "type": "object",
+        "required": [
+          "alarms_24h",
+          "connections_active",
+          "devices",
+          "export_status",
+          "settings"
+        ],
+        "properties": {
+          "export_status": {
+            "$ref": "#/components/schemas/OverviewExport"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/OverviewSettings"
+          },
+          "devices": {
+            "$ref": "#/components/schemas/OverviewDevices"
+          },
+          "connections_active": {
+            "description": "Connection records with no end time.",
+            "type": "integer",
+            "format": "int64"
+          },
+          "alarms_24h": {
+            "description": "Alarm records of the last 24 hours.",
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "OverviewExport": {
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "state": {
+            "description": "`not_configured`, `stopped`, `sending` or `failing`.",
+            "type": "string"
+          },
+          "lag_secs": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          }
+        }
+      },
+      "OverviewSettings": {
+        "description": "Server switches set in the chart; read-only.",
+        "type": "object",
+        "required": [
+          "admission_webhook",
+          "audit_export",
+          "device_admission",
+          "oauth2_create_user",
+          "same_user_access"
+        ],
+        "properties": {
+          "device_admission": {
+            "description": "`DEVICE_ADMISSION=Y`.",
+            "type": "boolean"
+          },
+          "admission_webhook": {
+            "description": "`ADMISSION_WEBHOOK_URL` set (with device admission on).",
+            "type": "boolean"
+          },
+          "same_user_access": {
+            "description": "`SAME_USER_ACCESS=Y`.",
+            "type": "boolean"
+          },
+          "oauth2_create_user": {
+            "description": "`OAUTH2_CREATE_USER=1`.",
+            "type": "boolean"
+          },
+          "audit_export": {
+            "description": "`AUDIT_EXPORT_ENDPOINT` set.",
+            "type": "boolean"
+          }
+        }
+      },
+      "OverviewDevices": {
+        "type": "object",
+        "required": [
+          "online",
+          "pending",
+          "total"
+        ],
+        "properties": {
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "online": {
+            "description": "Seen in the last 60 seconds, the rule of the device list's `online` filter.",
+            "type": "integer",
+            "format": "int64"
+          },
+          "pending": {
+            "description": "Waiting for admission (`admission = 0`).",
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "AuditExportSettingsUpdate": {
         "description": "Body of `PUT /api/audit/export/settings`.",
         "type": "object",
@@ -5542,36 +5612,6 @@
             "description": "None when the device has reported no stamp.",
             "type": "boolean",
             "nullable": true
-          }
-        }
-      },
-      "PeersCountResponse": {
-        "type": "object",
-        "required": [
-          "total"
-        ],
-        "properties": {
-          "total": {
-            "type": "integer",
-            "format": "uint32",
-            "minimum": 0.0
-          }
-        }
-      },
-      "CpuCount": {
-        "type": "object",
-        "required": [
-          "cpu",
-          "total"
-        ],
-        "properties": {
-          "cpu": {
-            "type": "string"
-          },
-          "total": {
-            "type": "integer",
-            "format": "uint32",
-            "minimum": 0.0
           }
         }
       },

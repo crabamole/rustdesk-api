@@ -46,8 +46,8 @@ const routes = [
             { path: 'address-books', name: 'address-books', component: () => import('@/views/pages/AddressBooksPage.vue') },
             { path: 'policy', name: 'policy', component: () => import('@/views/pages/PolicyPage.vue') },
             { path: 'audit-settings', name: 'audit-settings', component: () => import('@/views/pages/AuditSettingsPage.vue') },
-            { path: 'index', redirect: '/ui/devices' },
-            { path: '', redirect: '/ui/devices' },
+            { path: 'index', redirect: '/ui/dashboard' },
+            { path: '', redirect: '/ui/dashboard' },
         ],
     },
     {

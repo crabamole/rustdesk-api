@@ -9,7 +9,7 @@ This website use:
 
 import { Configuration, SoftwareApi, UserApi, UserListResponse } from "@/api";
 import { GroupApi, Group, PeerApi, Peer, PeerDetail, Admission, AdmissionWebhookInfo } from '@/api';
-import { AuditApi, AuditConnDetail, AuditConnLog, AuditExportResponse, AuditExportSettingsUpdate, AuditRetentionResponse, AuditRetentionUpdate, ExportTestResult } from '@/api';
+import { AuditApi, AuditConnDetail, AuditConnLog, AuditExportResponse, AuditExportSettingsUpdate, AuditRetentionResponse, AuditRetentionUpdate, ExportTestResult, Overview } from '@/api';
 import { useUserStore } from "@/stores/sctgDeskStore";
 
 /**
@@ -123,6 +123,10 @@ export function setAuditRetention(update: AuditRetentionUpdate): Promise<AuditRe
 }
 
 /** Audit export settings, state and position (design-audit-export.md). */
+export function getOverview(): Promise<Overview> {
+    return new AuditApi(useUserStore().api_configuration).overview().then((r) => r.data);
+}
+
 export function getAuditExport(): Promise<AuditExportResponse> {
     return new AuditApi(useUserStore().api_configuration).auditExportGet().then((r) => r.data);
 }

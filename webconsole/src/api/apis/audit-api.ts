@@ -37,6 +37,7 @@ import { AuditRequest } from '../models';
 import { AuditRetentionResponse } from '../models';
 import { AuditRetentionUpdate } from '../models';
 import { ExportTestResult } from '../models';
+import { Overview } from '../models';
 /**
  * AuditApi - axios parameter creator
  * @export
@@ -1275,6 +1276,49 @@ export const AuditApiAxiosParamCreator = function (configuration?: Configuration
                 options: localVarRequestOptions,
             };
         },
+        /**
+         * Admin only, ours (docs/design-console-dashboard.md). Device counts (total, online in the last 60 seconds, pending admission), connections with no end, alarms of the last 24 hours, the audit export state and lag, and the server switches set in the chart.
+         * @summary Dashboard overview
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        overview: async (options: AxiosRequestConfig = {}): Promise<RequestArgs> => {
+            const localVarPath = `/api/overview`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, 'https://example.com');
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+            const localVarRequestOptions :AxiosRequestConfig = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication authorization_admin required
+            // http bearer authentication required
+            if (configuration && configuration.accessToken) {
+                const accessToken = typeof configuration.accessToken === 'function'
+                    ? await configuration.accessToken()
+                    : await configuration.accessToken;
+                localVarHeaderParameter["Authorization"] = "Bearer " + accessToken;
+            }
+
+            const query = new URLSearchParams(localVarUrlObj.search);
+            for (const key in localVarQueryParameter) {
+                query.set(key, localVarQueryParameter[key]);
+            }
+            for (const key in options.params) {
+                query.set(key, options.params[key]);
+            }
+            localVarUrlObj.search = (new URLSearchParams(query)).toString();
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: localVarUrlObj.pathname + localVarUrlObj.search + localVarUrlObj.hash,
+                options: localVarRequestOptions,
+            };
+        },
     }
 };
 
@@ -1625,6 +1669,19 @@ export const AuditApiFp = function(configuration?: Configuration) {
                 return axios.request(axiosRequestArgs);
             };
         },
+        /**
+         * Admin only, ours (docs/design-console-dashboard.md). Device counts (total, online in the last 60 seconds, pending admission), connections with no end, alarms of the last 24 hours, the audit export state and lag, and the server switches set in the chart.
+         * @summary Dashboard overview
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async overview(options?: AxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => Promise<AxiosResponse<Overview>>> {
+            const localVarAxiosArgs = await AuditApiAxiosParamCreator(configuration).overview(options);
+            return (axios: AxiosInstance = globalAxios, basePath: string = BASE_PATH) => {
+                const axiosRequestArgs :AxiosRequestConfig = {...localVarAxiosArgs.options, url: basePath + localVarAxiosArgs.url};
+                return axios.request(axiosRequestArgs);
+            };
+        },
     }
 };
 
@@ -1882,6 +1939,15 @@ export const AuditApiFactory = function (configuration?: Configuration, basePath
          */
         async auditsLogin(current?: number, page_size?: number, created_at?: string, user?: string, outcome?: string, options?: AxiosRequestConfig): Promise<AxiosResponse<AuditPageForAuditLoginLog>> {
             return AuditApiFp(configuration).auditsLogin(current, page_size, created_at, user, outcome, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * Admin only, ours (docs/design-console-dashboard.md). Device counts (total, online in the last 60 seconds, pending admission), connections with no end, alarms of the last 24 hours, the audit export state and lag, and the server switches set in the chart.
+         * @summary Dashboard overview
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async overview(options?: AxiosRequestConfig): Promise<AxiosResponse<Overview>> {
+            return AuditApiFp(configuration).overview(options).then((request) => request(axios, basePath));
         },
     };
 };
@@ -2164,5 +2230,15 @@ export class AuditApi extends BaseAPI {
      */
     public async auditsLogin(current?: number, page_size?: number, created_at?: string, user?: string, outcome?: string, options?: AxiosRequestConfig) : Promise<AxiosResponse<AuditPageForAuditLoginLog>> {
         return AuditApiFp(this.configuration).auditsLogin(current, page_size, created_at, user, outcome, options).then((request) => request(this.axios, this.basePath));
+    }
+    /**
+     * Admin only, ours (docs/design-console-dashboard.md). Device counts (total, online in the last 60 seconds, pending admission), connections with no end, alarms of the last 24 hours, the audit export state and lag, and the server switches set in the chart.
+     * @summary Dashboard overview
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof AuditApi
+     */
+    public async overview(options?: AxiosRequestConfig) : Promise<AxiosResponse<Overview>> {
+        return AuditApiFp(this.configuration).overview(options).then((request) => request(this.axios, this.basePath));
     }
 }
