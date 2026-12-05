@@ -10,7 +10,7 @@
         :data-testid="`device-activity-tab-${t.key}`" @click="tab = t.key">{{ t.label }}</Button>
     </div>
     <DataTable :columns="COLUMNS[tab]" :rows="rows" :row-key="(r: any) => String(r.guid ?? r.id ?? r.created_at)" :loading="loading"
-      :error="error" :empty="`No ${TABS.find((t) => t.key === tab)?.label.toLowerCase()} for this device`" row-testid="device-activity-row">
+      :error="error" :clickable="tab === 'conn'" @row-click="(r: any) => tab === 'conn' && router.push({ name: 'audit-conn', params: { guid: r.guid } })" :empty="`No ${TABS.find((t) => t.key === tab)?.label.toLowerCase()} for this device`" row-testid="device-activity-row">
       <template #cell-time="{ row }"><span class="whitespace-nowrap">{{ formatTime(row.created_at) }}</span></template>
       <template #cell-viewer="{ row }">{{ row.peer_name }} {{ row.peer_id ? `(${row.peer_id})` : '' }}</template>
       <template #cell-user="{ row }">{{ row.user }}</template>
@@ -24,6 +24,7 @@
 </template>
 <script setup lang="ts">
 import { ref, watch } from 'vue';
+import { useRouter } from 'vue-router';
 import { AuditApi } from '@/api';
 import Button from '@/ui/Button.vue';
 import DataTable from '@/ui/DataTable.vue';
@@ -32,6 +33,7 @@ import { useUserStore } from '@/stores/sctgDeskStore';
 import { alarmLabel, connTypeLabel, fileDirectionLabel, formatTime } from '@/utilities/audit';
 
 const props = defineProps<{ id: string }>();
+const router = useRouter();
 const TABS = [{ key: 'conn', label: 'Connections' }, { key: 'file', label: 'Files' }, { key: 'alarm', label: 'Alarms' }] as const;
 type Tab = (typeof TABS)[number]['key'];
 const h = createColumnHelper<typeof tableFeatures, any>();

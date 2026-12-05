@@ -4,12 +4,16 @@
     <dl class="grid grid-cols-[8rem_1fr] gap-x-3 gap-y-1 px-3 py-2 text-xs">
       <template v-for="r in rows" :key="r.key">
         <dt class="text-muted">{{ r.label }}</dt>
-        <dd class="min-w-0 break-words text-fg" :class="r.mono ? 'font-mono' : ''" :data-testid="`device-field-${r.key}`" :title="r.title">{{ r.value || '—' }}</dd>
+        <dd class="min-w-0 break-words text-fg" :class="r.mono ? 'font-mono' : ''" :data-testid="`${testidPrefix}-${r.key}`" :title="r.title">
+          <RouterLink v-if="r.to && r.value" :to="r.to" class="text-accent hover:underline">{{ r.value }}</RouterLink>
+          <template v-else>{{ r.value || '—' }}</template>
+        </dd>
       </template>
     </dl>
   </section>
 </template>
 <script setup lang="ts">
-export interface KeyValueRow { key: string; label: string; value?: string | null; mono?: boolean; title?: string }
-defineProps<{ title: string; rows: KeyValueRow[] }>();
+import type { RouteLocationRaw } from 'vue-router';
+export interface KeyValueRow { key: string; label: string; value?: string | null; mono?: boolean; title?: string; to?: RouteLocationRaw }
+withDefaults(defineProps<{ title: string; rows: KeyValueRow[]; testidPrefix?: string }>(), { testidPrefix: 'device-field' });
 </script>
