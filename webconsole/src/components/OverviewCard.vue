@@ -38,6 +38,8 @@ import StatusDot from '@/ui/StatusDot.vue';
 const data = ref<Overview | null>(null);
 const error = ref('');
 const loading = ref(false);
+// Connections still open at this time: the Connections tab's `from` keeps rows with no end or ending later.
+const loadedAt = ref(0);
 
 const EXPORT_STATE: Record<string, string> = { not_configured: 'Not configured', sending: 'Sending', stopped: 'Stopped', failing: 'Failing' };
 
@@ -49,7 +51,7 @@ const tiles = computed(() => {
   return [
     { testid: 'overview-devices', label: 'Devices', value: `${d.devices.online} / ${d.devices.total} online`, to: '/ui/devices?online=true', action: false, show: true },
     { testid: 'overview-pending', label: 'Pending admission', value: `${d.devices.pending} pending`, to: '/ui/devices?admission=0', action: d.devices.pending > 0, show: d.settings.device_admission },
-    { testid: 'overview-connections', label: 'Active connections', value: `${d.connections_active} active`, to: '/ui/audit?kind=conn', action: false, show: true },
+    { testid: 'overview-connections', label: 'Active connections', value: `${d.connections_active} active`, to: `/ui/audit?kind=conn&from=${loadedAt.value}`, action: false, show: true },
     { testid: 'overview-alarms', label: 'Alarms', value: `${d.alarms_24h} in 24 h`, to: '/ui/audit?kind=alarm', action: d.alarms_24h > 0, show: true },
     { testid: 'overview-export', label: 'Audit export', value: `${EXPORT_STATE[e.state] ?? e.state}${lag}`, to: '/ui/audit-settings', action: e.state === 'failing' || e.state === 'stopped', show: true },
   ].filter((t) => t.show);
@@ -70,7 +72,7 @@ const settings = computed(() => {
 function load(): void {
   loading.value = true;
   getOverview()
-    .then((r) => { data.value = r; error.value = ''; })
+    .then((r) => { data.value = r; loadedAt.value = Math.floor(Date.now() / 1000); error.value = ''; })
     .catch((e) => { error.value = String(e?.response?.data ?? e?.response?.status ?? e); })
     .finally(() => { loading.value = false; });
 }
