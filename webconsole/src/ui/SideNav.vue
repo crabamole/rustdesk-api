@@ -3,10 +3,10 @@
     <div class="mb-3 flex items-center gap-2 px-2">
       <img class="h-6 w-6" :src="logo" alt="" /><span class="text-sm font-semibold text-fg">crabamole</span>
     </div>
-    <div v-for="g in navGroups" :key="g.label" class="mb-2">
+    <div v-for="g in navGroups" :key="g.label" class="mb-4">
       <div class="px-2 pb-1 text-[10px] font-medium uppercase tracking-wider text-muted" aria-hidden="true">{{ g.label }}</div>
       <RouterLink v-for="it in g.items" :key="it.to" :to="it.to" @click="emit('navigate')"
-        class="block rounded px-2 py-1 text-[13px] text-muted hover:bg-line hover:text-fg"
+        class="block rounded px-2 py-1 text-[13px] text-fg hover:bg-line hover:text-fg"
         :class="route.path.startsWith(it.to + '/') ? '!bg-line !text-fg shadow-[inset_2px_0_0_rgb(var(--accent))]' : ''"
         active-class="!bg-line !text-fg shadow-[inset_2px_0_0_rgb(var(--accent))]">{{ it.name }}</RouterLink>
     </div>
