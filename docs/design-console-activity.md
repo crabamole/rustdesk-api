@@ -125,10 +125,12 @@ Timeline                         [All] [Files] [Clipboard] [Alarms]
 The toolbar adds User, Viewer / address, From and To next to Device and Type. All filters of the
 tab live in the URL query, so Back and a pasted link show the same list.
 
-From and To are typed in the browser's time zone, the zone every console time is shown in, and
-sent as Unix seconds; the URL keeps the seconds, so a pasted link means the same instant for every
-reader. A label next to the fields names the zone (for example "UTC+08:00"), and the connection
-page's timeline header does the same, so a time copied from a SIEM in UTC is not off by hours.
+From and To are typed in the browser's time zone and sent as Unix seconds; the URL keeps the
+seconds, so a pasted link means the same instant for every reader.
+
+Times: the whole console shows and reads times in the browser's time zone (`toLocaleString`,
+`datetime-local` inputs; the audit export's start time too). This part follows that rule and adds
+no zone label. A time copied from a SIEM that logs in UTC must be converted by the reader.
 
 ### Device and viewer IDs
 
