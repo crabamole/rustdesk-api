@@ -25,8 +25,8 @@ RustDesk Pro describes no dashboard content; its console opens on a welcome page
 
 | Item | Value | Link |
 |---|---|---|
-| Devices | online / total | Devices, status filter Online |
-| Pending admission | count; shown only when device admission is on | Devices, admission filter Pending |
+| Devices | online / total | Devices, `?online=true` |
+| Pending admission | count; shown only when device admission is on | Devices, `?admission=0` |
 | Active connections | count of connections with no end | Audit log, Connections tab |
 | Alarms, last 24 h | count | Audit log, Alarms tab |
 | Audit export | state (not configured, sending, stopped, failing) and lag | Audit settings |
@@ -40,10 +40,7 @@ sets it.
 
 The page loads once when opened; a Refresh button loads again. No polling.
 
-### Devices page
-
-The status and admission filters are kept in the URL query (`status=online`,
-`admission=pending`), so the dashboard links open the list filtered.
+The Devices page already reads its filters from the URL query, so it needs no change.
 
 ### API
 
@@ -81,7 +78,7 @@ those rows and lists `/api/overview`.
 ## Testing
 
 - `make test`, coverage above 80 %: `/api/overview` counts (online, pending, active connections,
-  alarms in and out of the 24 h window) and a non-admin gets 403.
+  alarms in and out of the 24 h window) and a non-admin gets 401 (as other admin-only endpoints).
 - End-to-end: `/ui/` opens the dashboard; the tiles show the values; the Devices tile opens the
   Devices list filtered to online.
 
