@@ -30,10 +30,13 @@ ID, kind by kind.
   An unknown ID returns 404; a non-admin gets 401, as on the other admin endpoints.
 - **Migration 0022** adds `peer.policy_modified_at` (bigint, null). The heartbeat stores the
   `modified_at` the device sends. A device without a heartbeat since the upgrade shows "unknown".
-- **`GET /api/peer-list`** gets a parameter `online` (`true` or `false`). Online uses the rule the
-  console uses today (`DevicesCard.vue`): `status = 1` and `last_online` less than 60 s old. The
-  existing `status` parameter is the stored column, not online state, and stays as it is.
-  `info.version` and `last_online` are already in each row.
+- **`GET /api/peer-list`** gets a parameter `online` (`true` or `false`): online means
+  `last_online` less than 60 s old (a heartbeat in the last minute). The console's online dot uses
+  the same rule and no longer checks `status`. `info.version` and `last_online` are already in each
+  row.
+- `peer.status` is RustDesk Pro's device enabled flag (clients list devices with `status=1`); no
+  code sets it yet. Giving it a meaning (disable a device) is a separate part, see "Not in this
+  part".
 - Recent activity uses the existing audit endpoints with `pageSize=5`:
   `/api/audits/conn?remote=<id>`, `/api/audits/file?remote=<id>`, `/api/audits/alarm?device=<id>`.
 - `docs/pro-api-compatibility.md` lists the new endpoint.
@@ -101,6 +104,9 @@ Recent activity                                   Open in Audit log →
 ## Not in this part
 
 - Sorting and bulk actions on the list.
+- Disabling a device (`peer.status`): its own small part with its own design. Planned meaning:
+  hbbs refuses a disabled device whether admission is on or off, and client device lists leave it
+  out; Pro's `POST /api/devices/{guid}/disable|enable`.
 - Editing device data (note, tags) and deleting a device.
 - An asset owner ("this device belongs to user X"); "signed in" is the live login only.
 - Activity, people and settings pages (parts 3 to 5).
