@@ -1163,7 +1163,7 @@ async fn overview(
     let Json(exp) = audit_export_response(state, export).await?;
     Ok(Json(utils::Overview {
         counts,
-        export: utils::OverviewExport { state: exp.state, lag_secs: exp.lag_secs },
+        export_status: utils::OverviewExport { state: exp.state, lag_secs: exp.lag_secs },
         settings: utils::OverviewSettings {
             device_admission: device_admission(),
             admission_webhook: webhook.0.is_some(),
@@ -3890,7 +3890,7 @@ mod tests {
         assert_eq!(b["alarms_24h"], 1, "{b}");
         let (_, list) = get_json(&client, &admin, "/api/peer-list?current=1&pageSize=1&online=true").await;
         assert_eq!(b["devices"]["online"], list["total"], "same rule as the device list");
-        assert_eq!(b["export"]["state"], "not_configured");
+        assert_eq!(b["export_status"]["state"], "not_configured");
         assert_eq!(b["settings"]["audit_export"], false);
         assert_eq!(b["settings"]["device_admission"], device_admission());
         assert_eq!(b["settings"]["same_user_access"], same_user_access());

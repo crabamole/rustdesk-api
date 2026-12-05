@@ -621,7 +621,7 @@ pub struct OverviewSettings {
 pub struct Overview {
     #[serde(flatten)]
     pub counts: OverviewCounts,
-    pub export: OverviewExport,
+    pub export_status: OverviewExport,
     pub settings: OverviewSettings,
 }
 

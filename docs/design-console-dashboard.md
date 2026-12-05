@@ -51,7 +51,7 @@ The Devices page already reads its filters from the URL query, so it needs no ch
   "devices": { "total": 0, "online": 0, "pending": 0 },
   "connections_active": 0,
   "alarms_24h": 0,
-  "export": { "state": "not_configured", "lag_secs": null },
+  "export_status": { "state": "not_configured", "lag_secs": null },
   "settings": {
     "device_admission": false,
     "admission_webhook": false,
@@ -66,7 +66,7 @@ The Devices page already reads its filters from the URL query, so it needs no ch
   for admission.
 - `connections_active`: connection records with no end time.
 - `alarms_24h`: alarm records created in the last 24 hours.
-- `export`: the same values as `GET /api/audit/export`.
+- `export_status`: the same values as `GET /api/audit/export`.
 - `settings`: read from the same functions the server uses to apply each switch.
 
 ### Removed
