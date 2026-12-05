@@ -1,6 +1,6 @@
 # Console activity: one connection and everything in it
 
-Status: design, not implemented.
+Status: implemented 2026-12-05, not released.
 
 Part 3 of the console revamp (see `design-console-foundation.md`). Part 1 put every page on one
 visual system; part 2 added the device page. This part lets an administrator investigate one
