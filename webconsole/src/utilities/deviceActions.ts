@@ -21,7 +21,7 @@ export function useDeviceActions(webhook: Ref<AdmissionWebhookInfo>, after: () =
     async function admit(id: string, admission: Admission): Promise<void> {
         if (admission === Admission.Rejected && !(await confirm({ title: 'Reject device', body: `Reject device ${id}? Nobody can connect to it.`, ok: 'Reject', danger: true }))) return;
         setPeerAdmission(id, admission)
-            .then(() => after())
+            .then(() => { toast.ok(`Device ${id}: ${admission}`); return after(); })
             .catch((e) => toast.error(`Admission of ${id} not changed: ${e?.response?.status ?? e}`));
     }
 
@@ -34,7 +34,7 @@ export function useDeviceActions(webhook: Ref<AdmissionWebhookInfo>, after: () =
     async function resetKey(id: string): Promise<void> {
         if (!(await confirm({ title: 'Reset key', body: `Reset the key of device ${id}? Its next registration sets a new key. Do this only while the device is set up again.`, ok: 'Reset key', danger: true }))) return;
         resetPeerKey(id)
-            .then(() => toast.ok(`Key of ${id} reset.`))
+            .then(() => { toast.ok(`Key of ${id} reset.`); return after(); })
             .catch((e) => toast.error(`Key of ${id} not reset: ${e?.response?.status ?? e}`));
     }
 
