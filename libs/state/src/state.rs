@@ -1019,6 +1019,10 @@ impl ApiState {
         self.db.list_audit_conns(q).await
     }
 
+    pub async fn get_audit_conn_detail(&self, guid: &[u8]) -> Option<Option<utils::AuditConnDetail>> {
+        self.db.get_audit_conn_detail(guid).await
+    }
+
     /// Writes one console log row (design-console-audit.md); a failed write is logged and the action stands.
     pub async fn log_console(&self, operator: Option<&UserId>, typ: i16, iop: i16, info: serde_json::Value) {
         if self.db.insert_audit_console(operator.map(|o| o.as_slice()), typ, iop, &info.to_string()).await.is_none() {

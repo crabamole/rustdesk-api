@@ -3059,6 +3059,177 @@ impl Database {
         Some((total, data))
     }
 
+    /// One connection and its records (docs/design-console-activity.md); None on error, Some(None) when unknown.
+    pub async fn get_audit_conn_detail(&self, guid: &[u8]) -> Option<Option<utils::AuditConnDetail>> {
+        let conn_row = sqlx::query(
+            "SELECT a.guid, convert_from(a.remote, 'UTF8') AS remote, \
+               (SELECT COALESCE(NULLIF(p.info, ''), '{}')::jsonb->>'hostname' FROM peer p WHERE p.id = convert_from(a.remote, 'UTF8')) AS remote_name, \
+               convert_from(a.local, 'UTF8') AS peer_id, i->>'peer_name' AS peer_name, \
+               i->>'peer_hostname' AS peer_hostname, i->>'peer_os' AS peer_os, i->>'peer_login_ip' AS peer_login_ip, u.name AS user_name, \
+               i->>'ip' AS ip, a.type, (i->>'primary_auth')::int AS primary_auth, (i->>'two_factor')::int AS two_factor, \
+               i->>'session_id' AS session_id, (i->>'conn_id')::bigint AS conn_id, \
+               extract(epoch FROM a.created_at)::bigint AS created_at, \
+               extract(epoch FROM a.end_time)::bigint AS end_time, a.note, a.disconnect_at IS NOT NULL AS disconnect_requested, \
+               COALESCE((SELECT NULLIF(p.last_online, '')::timestamptz > now() - interval '60 seconds' FROM peer p WHERE p.id = convert_from(a.remote, 'UTF8')), false) AS device_online, \
+               (SELECT extract(epoch FROM NULLIF(p.last_online, '')::timestamptz)::bigint FROM peer p WHERE p.id = convert_from(a.remote, 'UTF8')) AS device_last_online, \
+               a.remote AS device, a.created_at AS start_ts, a.end_time AS end_ts \
+             FROM audit_conn_state a CROSS JOIN LATERAL (SELECT a.info AS i) j \
+             LEFT JOIN \"user\" u ON u.guid = a.\"user\" WHERE a.guid = $1",
+        )
+        .bind(guid)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|e| log::error!("get_audit_conn_detail conn error: {e:?}"))
+        .ok()?;
+        let Some(conn_row) = conn_row else {
+            return Some(None);
+        };
+        let conn = audit_conn_log_from_row(&conn_row)?;
+        let device: Vec<u8> = audit_try_get(&conn_row, "device")?;
+        let start: sqlx::types::chrono::DateTime<sqlx::types::chrono::Utc> = audit_try_get(&conn_row, "start_ts")?;
+        let end: Option<sqlx::types::chrono::DateTime<sqlx::types::chrono::Utc>> = audit_try_get(&conn_row, "end_ts")?;
+        let limit = utils::AUDIT_CONN_EVENT_LIMIT as i64 + 1;
+
+        let mut merged: Vec<(f64, utils::AuditConnEvent)> = Vec::new();
+
+        let rows = sqlx::query(
+            "SELECT action, extract(epoch FROM created_at)::bigint AS t, extract(epoch FROM created_at)::float8 AS ts, \
+               type, convert_from(local, 'UTF8') AS peer_id, note, info::jsonb AS info \
+             FROM audit_conn_event WHERE conn_guid = $1 ORDER BY created_at, guid LIMIT $2",
+        )
+        .bind(guid)
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| log::error!("get_audit_conn_detail events error: {e:?}"))
+        .ok()?;
+        for row in &rows {
+            let action: String = audit_try_get(row, "action")?;
+            let conn_type: Option<i16> = audit_try_get(row, "type")?;
+            let peer_id: Option<String> = audit_try_get(row, "peer_id")?;
+            let note: Option<String> = audit_try_get(row, "note")?;
+            let mut info: serde_json::Value = audit_try_get(row, "info")?;
+            if let Some(o) = info.as_object_mut() {
+                for k in ["uuid", "nonce", "conn_id"] {
+                    o.remove(k);
+                }
+            }
+            merged.push((
+                audit_try_get(row, "ts")?,
+                utils::AuditConnEvent {
+                    time: audit_try_get(row, "t")?,
+                    kind: "conn".to_string(),
+                    row: serde_json::json!({
+                        "action": action, "conn_type": conn_type, "peer_id": peer_id, "note": note, "info": info,
+                    }),
+                },
+            ));
+        }
+
+        let linked = "audit_conn_for(a.{dev}, j.i->>'uuid', (j.i->>'conn_id')::bigint, a.created_at) = $1 \
+             AND a.{dev} = $2 AND a.created_at >= $3 AND ($4::timestamptz IS NULL OR a.created_at <= $4)";
+        let tail = "ORDER BY a.created_at, a.guid LIMIT $5";
+        let ts = "extract(epoch FROM a.created_at)::float8 AS ts";
+
+        let rows = sqlx::query(&format!(
+            "SELECT a.guid, convert_from(a.remote, 'UTF8') AS remote, \
+               (SELECT COALESCE(NULLIF(p.info, ''), '{{}}')::jsonb->>'hostname' FROM peer p WHERE p.id = convert_from(a.remote, 'UTF8')) AS remote_name, \
+               audit_conn_for(a.remote, j.i->>'uuid', (j.i->>'conn_id')::bigint, a.created_at) AS conn_guid, \
+               convert_from(a.local, 'UTF8') AS peer_id, \
+               u.name AS user_name, a.type, a.path, a.is_file, \
+               extract(epoch FROM a.created_at)::bigint AS created_at, \
+               j.i->'info' AS raw_info, {ts} \
+             FROM audit_file a CROSS JOIN LATERAL (SELECT a.info::jsonb AS i) j \
+             LEFT JOIN \"user\" u ON u.guid = a.\"user\" WHERE {} {tail}",
+            linked.replace("{dev}", "remote")
+        ))
+        .bind(guid)
+        .bind(&device)
+        .bind(start)
+        .bind(end)
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| log::error!("get_audit_conn_detail files error: {e:?}"))
+        .ok()?;
+        for row in &rows {
+            let r = audit_file_log_from_row(row)?;
+            merged.push((audit_try_get(row, "ts")?, utils::AuditConnEvent {
+                time: r.created_at,
+                kind: "file".to_string(),
+                row: serde_json::to_value(&r).ok()?,
+            }));
+        }
+
+        let rows = sqlx::query(&format!(
+            "SELECT a.guid, convert_from(a.remote, 'UTF8') AS remote, \
+               (SELECT COALESCE(NULLIF(p.info, ''), '{{}}')::jsonb->>'hostname' FROM peer p WHERE p.id = convert_from(a.remote, 'UTF8')) AS remote_name, \
+               audit_conn_for(a.remote, j.i->>'uuid', (j.i->>'conn_id')::bigint, a.created_at) AS conn_guid, \
+               convert_from(a.local, 'UTF8') AS peer_id, \
+               u.name AS user_name, a.type, a.format, a.size, a.orig_size, a.truncated, \
+               extract(epoch FROM a.created_at)::bigint AS created_at, \
+               j.i->'info' AS raw_info, {ts} \
+             FROM audit_clipboard a CROSS JOIN LATERAL (SELECT a.info::jsonb AS i) j \
+             LEFT JOIN \"user\" u ON u.guid = a.\"user\" WHERE {} {tail}",
+            linked.replace("{dev}", "remote")
+        ))
+        .bind(guid)
+        .bind(&device)
+        .bind(start)
+        .bind(end)
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| log::error!("get_audit_conn_detail clipboards error: {e:?}"))
+        .ok()?;
+        for row in &rows {
+            let r = audit_clipboard_log_from_row(row)?;
+            merged.push((audit_try_get(row, "ts")?, utils::AuditConnEvent {
+                time: r.created_at,
+                kind: "clipboard".to_string(),
+                row: serde_json::to_value(&r).ok()?,
+            }));
+        }
+
+        let rows = sqlx::query(&format!(
+            "SELECT a.guid, a.type, convert_from(a.device, 'UTF8') AS device, \
+               (SELECT COALESCE(NULLIF(p.info, ''), '{{}}')::jsonb->>'hostname' FROM peer p WHERE p.id = convert_from(a.device, 'UTF8')) AS device_name, \
+               audit_conn_for(a.device, j.i->>'uuid', (j.i->>'conn_id')::bigint, a.created_at) AS conn_guid, \
+               u.name AS user_name, \
+               j.i->'info' AS raw_info, \
+               extract(epoch FROM a.created_at)::bigint AS created_at, {ts} \
+             FROM audit_alarm a CROSS JOIN LATERAL (SELECT a.info::jsonb AS i) j \
+             LEFT JOIN \"user\" u ON u.guid = a.\"user\" WHERE {} {tail}",
+            linked.replace("{dev}", "device")
+        ))
+        .bind(guid)
+        .bind(&device)
+        .bind(start)
+        .bind(end)
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| log::error!("get_audit_conn_detail alarms error: {e:?}"))
+        .ok()?;
+        for row in &rows {
+            let r = audit_alarm_log_from_row(row)?;
+            merged.push((audit_try_get(row, "ts")?, utils::AuditConnEvent {
+                time: r.created_at,
+                kind: "alarm".to_string(),
+                row: serde_json::to_value(&r).ok()?,
+            }));
+        }
+
+        merged.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let truncated = merged.len() > utils::AUDIT_CONN_EVENT_LIMIT;
+        merged.truncate(utils::AUDIT_CONN_EVENT_LIMIT);
+        Some(Some(utils::AuditConnDetail {
+            conn,
+            events: merged.into_iter().map(|(_, e)| e).collect(),
+            truncated,
+        }))
+    }
+
     /// Stores one console log row; `operator` is None for the CLI.
     pub async fn insert_audit_console(&self, operator: Option<&[u8]>, typ: i16, iop: i16, info: &str) -> Option<()> {
         sqlx::query("INSERT INTO audit_console (guid, type, operator, iop, info) VALUES ($1, $2, $3, $4, $5)")
@@ -4435,6 +4606,26 @@ mod tests {
         let guid = authorized_conn(&db, b"peer5", r#"{"nonce":"test5","session_id":500}"#, Some(b"owner")).await;
         assert_eq!(db.find_active_audit_conn("peer5", "500", 0, b"owner").await, Some(guid.as_bytes().to_vec()));
         assert_eq!(db.find_active_audit_conn("peer5", "500", 0, b"someone_else").await, None);
+    });
+
+    db_test!(get_audit_conn_detail_limit, |db| {
+        let guid = Uuid::new_v4();
+        sqlx::query("INSERT INTO audit_conn_event (guid, conn_guid, action, remote, info) VALUES ($1, $1, 'open', 'limit-dev', '{\"uuid\":\"u\",\"conn_id\":7,\"nonce\":\"lim\"}')")
+            .bind(guid.as_bytes().to_vec())
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO audit_file (guid, remote, local, type, path, is_file, info) \
+             SELECT uuid_send(gen_random_uuid()), 'limit-dev', 'viewer', 1, '/f', 1, '{\"uuid\":\"u\",\"conn_id\":7}' FROM generate_series(1, 1001)",
+        )
+        .execute(&db.pool)
+        .await
+        .unwrap();
+        let d = db.get_audit_conn_detail(guid.as_bytes()).await.unwrap().unwrap();
+        assert_eq!(d.events.len(), 1000);
+        assert!(d.truncated);
+        assert!(db.get_audit_conn_detail(Uuid::new_v4().as_bytes()).await.unwrap().is_none());
     });
 
     db_test!(insert_audit_file_basic, |db| {

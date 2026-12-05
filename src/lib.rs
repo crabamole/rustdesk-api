@@ -318,6 +318,7 @@ pub fn api_routes() -> (Vec<rocket::Route>, rocket_okapi::okapi::openapi3::OpenA
         audit_clipboard,
         audit_ref,
         audits_conn,
+        audits_conn_detail,
         audits_conn_disconnect,
         peer_reset_key,
         peer_admission,
@@ -877,6 +878,25 @@ async fn audits_conn(
         .await
         .map(|(total, data)| Json(utils::AuditPage { total, data }))
         .ok_or((Status::InternalServerError, "cannot read audit log".to_string()))
+}
+
+/// # One connection with its records
+///
+/// Ours: the connection and its events, file, clipboard and alarm records, oldest first, at most 1000.
+/// 404 for an unknown connection.
+#[openapi(tag = "audit")]
+#[get("/api/audits/conn/<guid>", rank = 2)]
+async fn audits_conn_detail(
+    state: &State<ApiState>,
+    _user: AuthenticatedAdmin,
+    guid: &str,
+) -> Result<Json<utils::AuditConnDetail>, Status> {
+    let row = utils::uuid_into_guid(guid).ok_or(Status::NotFound)?;
+    match state.get_audit_conn_detail(&row).await {
+        Some(Some(d)) => Ok(Json(d)),
+        Some(None) => Err(Status::NotFound),
+        None => Err(Status::InternalServerError),
+    }
 }
 
 /// # Disconnect a connection
@@ -3790,6 +3810,44 @@ mod tests {
         assert_eq!(alarms["data"][0]["conn"], second);
         let (_, clips) = get_json(&client, &admin, "/api/audits/clipboard?current=1&pageSize=10&remote=dev-link").await;
         assert_eq!(clips["data"][0]["conn"], second);
+    }
+
+    #[rocket::async_test]
+    async fn test_audit_conn_detail() {
+        let client = test_client().await;
+        let state = client.rocket().state::<ApiState>().unwrap();
+        state.test_register_device("dev-detail", "dXVpZA==").await;
+        let admin = login_admin(&client).await;
+        let (user, _) = create_user_and_login(&client, &admin, "detail-user").await;
+        let base = r#""id":"dev-detail","uuid":"dXVpZA==","conn_id":4,"session_id":9"#;
+        post_record(&client, "/api/audit/conn", &format!(r#"{{{base},"nonce":"o","ip":"203.0.113.10","action":"new"}}"#)).await;
+        post_record(&client, "/api/audit/conn", &format!(r#"{{{base},"nonce":"z","peer":["987654321","viewer"],"type":0}}"#)).await;
+        post_record(&client, "/api/audit/clipboard", r#"{"id":"dev-detail","uuid":"dXVpZA==","peer_id":"987654321","conn_id":4,"type":1,"format":"text","size":5,"info":"{}","nonce":"cb"}"#).await;
+        post_record(&client, "/api/audit/file", r#"{"id":"dev-detail","uuid":"dXVpZA==","peer_id":"987654321","conn_id":4,"type":1,"path":"/tmp/a","is_file":true,"info":"{}","nonce":"f"}"#).await;
+        post_record(&client, "/api/audit/conn", &format!(r#"{{{base},"nonce":"c","action":"close"}}"#)).await;
+
+        let (_, list) = get_json(&client, &admin, "/api/audits/conn?current=1&pageSize=1&remote=dev-detail").await;
+        let guid = list["data"][0]["guid"].as_str().unwrap().to_string();
+        let uri = format!("/api/audits/conn/{guid}");
+
+        let (status, _) = get_json(&client, &user, &uri).await;
+        assert_eq!(status, Status::Unauthorized);
+        let (status, _) = get_json(&client, &admin, "/api/audits/conn/00000000-0000-0000-0000-000000000000").await;
+        assert_eq!(status, Status::NotFound);
+        let (status, _) = get_json(&client, &admin, "/api/audits/conn/not-a-guid").await;
+        assert_eq!(status, Status::NotFound);
+
+        let (status, body) = get_json(&client, &admin, &uri).await;
+        assert_eq!(status, Status::Ok);
+        assert_eq!(body["conn"]["guid"], guid.as_str());
+        assert_eq!(body["truncated"], false);
+        let seq: Vec<String> = body["events"].as_array().unwrap().iter().map(|e| {
+            let kind = e["kind"].as_str().unwrap();
+            if kind == "conn" { e["row"]["action"].as_str().unwrap().to_string() } else { kind.to_string() }
+        }).collect();
+        assert_eq!(seq, ["open", "authorized", "clipboard", "file", "close"]);
+        assert_eq!(body["events"][0]["row"]["info"]["ip"], "203.0.113.10");
+        assert_eq!(body["events"][3]["row"]["path"], "/tmp/a");
     }
 
     #[rocket::async_test]

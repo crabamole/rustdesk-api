@@ -338,6 +338,26 @@ pub struct AuditConnLog {
     pub device_last_online: Option<i64>,
 }
 
+/// `GET /api/audits/conn/<guid>`: one connection and its records, oldest first (docs/design-console-activity.md).
+#[derive(Serialize, Debug, JsonSchema)]
+pub struct AuditConnDetail {
+    pub conn: AuditConnLog,
+    pub events: Vec<AuditConnEvent>,
+    /// More than `AUDIT_CONN_EVENT_LIMIT` events exist; `events` holds the first ones.
+    pub truncated: bool,
+}
+
+#[derive(Serialize, Debug, JsonSchema)]
+pub struct AuditConnEvent {
+    /// Unix seconds.
+    pub time: i64,
+    /// `conn`, `file`, `clipboard` or `alarm`.
+    pub kind: String,
+    pub row: serde_json::Value,
+}
+
+pub const AUDIT_CONN_EVENT_LIMIT: usize = 1000;
+
 /// The connection a disconnect request names, for the console log and the endpoint's answer.
 #[derive(Debug)]
 pub struct AuditConnTarget {
