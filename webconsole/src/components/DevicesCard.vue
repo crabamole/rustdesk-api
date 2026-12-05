@@ -10,10 +10,11 @@ This website use:
   <div class="flex flex-col gap-3">
     <Toolbar>
       <Input v-model="list.q.value" type="search" placeholder="Search ID or hostname" class="w-full max-w-sm" />
-      <Select v-model="online" data-testid="device-online-filter">
-        <option :value="undefined">Any status</option>
-        <option :value="true">Online</option>
-        <option :value="false">Offline</option>
+      <Select v-model="statusFilter" data-testid="device-online-filter">
+        <option value="">Any status</option>
+        <option value="online">Online</option>
+        <option value="offline">Offline</option>
+        <option value="disabled">Disabled</option>
       </Select>
       <Select v-if="webhook.device_admission" v-model="filter" data-testid="device-admission-filter">
         <option :value="undefined">All devices</option>
@@ -37,8 +38,9 @@ This website use:
       </template>
       <template #cell-status="{ row }">
         <span class="inline-flex items-center gap-1.5">
-          <StatusDot :tone="isOnline(row.last_online) ? 'ok' : 'idle'" />
-          {{ isOnline(row.last_online) ? 'Online' : 'Offline' }}
+          <StatusDot :tone="row.status !== 0 && isOnline(row.last_online) ? 'ok' : 'idle'" />
+          <Badge v-if="row.status === 0" tone="danger" data-testid="device-disabled">Disabled</Badge>
+          <template v-else>{{ isOnline(row.last_online) ? 'Online' : 'Offline' }}</template>
         </span>
       </template>
       <template #cell-admission="{ row }">
@@ -102,16 +104,25 @@ watch(hidden, (h) => { try { localStorage.setItem(COLUMNS_KEY, JSON.stringify(h)
 
 const queryBool = (v: unknown) => (v === 'true' ? true : v === 'false' ? false : undefined);
 const queryNum = (v: unknown) => (v === '0' || v === '2' ? Number(v) : undefined);
-const online = ref<boolean | undefined>(queryBool(route.query.online));
+type StatusFilter = '' | 'online' | 'offline' | 'disabled';
+const initialStatus = (): StatusFilter => {
+    if (route.query.status === '0') return 'disabled';
+    const o = queryBool(route.query.online);
+    return o === undefined ? '' : o ? 'online' : 'offline';
+};
+const statusFilter = ref<StatusFilter>(initialStatus());
+const online = computed(() => (statusFilter.value === 'online' ? true : statusFilter.value === 'offline' ? false : undefined));
+const disabledOnly = computed(() => (statusFilter.value === 'disabled' ? 0 : undefined));
 const filter = ref<number | undefined>(queryNum(route.query.admission));
-const list = usePagedList((current, pageSize, q) => listPeers(current, pageSize, q, filter.value, online.value));
+const list = usePagedList((current, pageSize, q) => listPeers(current, pageSize, q, filter.value, online.value, disabledOnly.value));
 list.q.value = typeof route.query.q === 'string' ? route.query.q : '';
 
 // The filters live in the URL, so Back from a device page returns to the same list.
-watch([list.q, online, filter], () => {
+watch([list.q, statusFilter, filter], () => {
     const query: Record<string, string> = {};
     if (list.q.value) query.q = list.q.value;
     if (online.value !== undefined) query.online = String(online.value);
+    if (disabledOnly.value !== undefined) query.status = String(disabledOnly.value);
     if (filter.value !== undefined) query.admission = String(filter.value);
     router.replace({ query });
 });
@@ -134,7 +145,7 @@ const columns = computed<Col<Peer>[]>(() => [
     h.display({ id: 'actions', header: '' }),
 ]);
 
-watch([filter, online], () => reload(1));
+watch([filter, statusFilter], () => reload(1));
 
 watch([list.items, list.total, webhook], () => {
     const total = list.total.value;

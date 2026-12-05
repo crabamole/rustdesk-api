@@ -15,6 +15,7 @@
       <span class="inline-flex items-center gap-1.5 text-xs">
         <StatusDot :tone="isOnline(device.last_online) ? 'ok' : 'idle'" />{{ isOnline(device.last_online) ? 'Online' : 'Offline' }}
       </span>
+      <Badge v-if="device.status === 0" tone="danger" data-testid="device-disabled">Disabled</Badge>
       <div class="ml-auto flex items-center gap-1">
         <Button v-for="a in admissionActions(device).filter((x) => !x.hidden)" :key="a.label" size="sm"
           :variant="a.label === 'Reject' ? 'danger' : 'secondary'" :data-testid="a.testid" @click="a.onSelect">{{ a.label }}</Button>
@@ -36,6 +37,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { type AdmissionWebhookInfo, type PeerDetail } from '@/api';
+import Badge from '@/ui/Badge.vue';
 import Button from '@/ui/Button.vue';
 import CopyText from '@/ui/CopyText.vue';
 import KeyValue, { type KeyValueRow } from '@/ui/KeyValue.vue';
@@ -89,6 +91,7 @@ const identity = computed<KeyValueRow[]>(() => {
 const admission = computed<KeyValueRow[]>(() => {
     const d = device.value; if (!d) return [];
     return [
+        { key: 'enabled', label: 'Enabled', value: d.status === 0 ? 'No (disabled)' : 'Yes' },
         { key: 'admission', label: 'State', value: webhook.value.device_admission ? d.admission : `${d.admission} (admission off)` },
         { key: 'decided', label: 'Decided', value: d.admission_at ? `${shortTime(d.admission_at)} by ${d.admission_by ?? '—'}` : null },
         { key: 'webhook', label: 'Webhook', value: d.admission_webhook_result ? `${shortTime(d.admission_webhook_at)} · ${d.admission_webhook_result}` : null },

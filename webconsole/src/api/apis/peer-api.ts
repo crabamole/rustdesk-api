@@ -78,6 +78,104 @@ export const PeerApiAxiosParamCreator = function (configuration?: Configuration)
             };
         },
         /**
+         * Admin-only. Sets the device's enabled flag to 0: hbbs refuses connections to it. 404 for an unknown guid.
+         * @summary Disable a device
+         * @param {string} guid 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        deviceDisable: async (guid: string, options: AxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'guid' is not null or undefined
+            if (guid === null || guid === undefined) {
+                throw new RequiredError('guid','Required parameter guid was null or undefined when calling deviceDisable.');
+            }
+            const localVarPath = `/api/devices/{guid}/disable`
+                .replace(`{${"guid"}}`, encodeURIComponent(String(guid)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, 'https://example.com');
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+            const localVarRequestOptions :AxiosRequestConfig = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication authorization_admin required
+            // http bearer authentication required
+            if (configuration && configuration.accessToken) {
+                const accessToken = typeof configuration.accessToken === 'function'
+                    ? await configuration.accessToken()
+                    : await configuration.accessToken;
+                localVarHeaderParameter["Authorization"] = "Bearer " + accessToken;
+            }
+
+            const query = new URLSearchParams(localVarUrlObj.search);
+            for (const key in localVarQueryParameter) {
+                query.set(key, localVarQueryParameter[key]);
+            }
+            for (const key in options.params) {
+                query.set(key, options.params[key]);
+            }
+            localVarUrlObj.search = (new URLSearchParams(query)).toString();
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: localVarUrlObj.pathname + localVarUrlObj.search + localVarUrlObj.hash,
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * Admin-only. Sets the device's enabled flag to 1. 404 for an unknown guid.
+         * @summary Enable a device
+         * @param {string} guid 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        deviceEnable: async (guid: string, options: AxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'guid' is not null or undefined
+            if (guid === null || guid === undefined) {
+                throw new RequiredError('guid','Required parameter guid was null or undefined when calling deviceEnable.');
+            }
+            const localVarPath = `/api/devices/{guid}/enable`
+                .replace(`{${"guid"}}`, encodeURIComponent(String(guid)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, 'https://example.com');
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+            const localVarRequestOptions :AxiosRequestConfig = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication authorization_admin required
+            // http bearer authentication required
+            if (configuration && configuration.accessToken) {
+                const accessToken = typeof configuration.accessToken === 'function'
+                    ? await configuration.accessToken()
+                    : await configuration.accessToken;
+                localVarHeaderParameter["Authorization"] = "Bearer " + accessToken;
+            }
+
+            const query = new URLSearchParams(localVarUrlObj.search);
+            for (const key in localVarQueryParameter) {
+                query.set(key, localVarQueryParameter[key]);
+            }
+            for (const key in options.params) {
+                query.set(key, options.params[key]);
+            }
+            localVarUrlObj.search = (new URLSearchParams(query)).toString();
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: localVarUrlObj.pathname + localVarUrlObj.search + localVarUrlObj.hash,
+                options: localVarRequestOptions,
+            };
+        },
+        /**
          * This function is an API endpoint that is frequently hit by the client at the /api/heartbeat endpoint. It updates the `last_online` field of the peer. It is tagged with \"peer\" for OpenAPI documentation.  ## Parameters  - `request`: The request data, which includes the heartbeat information.  ## Returns  the device policy when the device's `modified_at` differs from it.  <br>
          * @summary Heartbeat
          * @param {HeartbeatRequest} body 
@@ -672,6 +770,34 @@ export const PeerApiFp = function(configuration?: Configuration) {
             };
         },
         /**
+         * Admin-only. Sets the device's enabled flag to 0: hbbs refuses connections to it. 404 for an unknown guid.
+         * @summary Disable a device
+         * @param {string} guid 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async deviceDisable(guid: string, options?: AxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => Promise<AxiosResponse<void>>> {
+            const localVarAxiosArgs = await PeerApiAxiosParamCreator(configuration).deviceDisable(guid, options);
+            return (axios: AxiosInstance = globalAxios, basePath: string = BASE_PATH) => {
+                const axiosRequestArgs :AxiosRequestConfig = {...localVarAxiosArgs.options, url: basePath + localVarAxiosArgs.url};
+                return axios.request(axiosRequestArgs);
+            };
+        },
+        /**
+         * Admin-only. Sets the device's enabled flag to 1. 404 for an unknown guid.
+         * @summary Enable a device
+         * @param {string} guid 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async deviceEnable(guid: string, options?: AxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => Promise<AxiosResponse<void>>> {
+            const localVarAxiosArgs = await PeerApiAxiosParamCreator(configuration).deviceEnable(guid, options);
+            return (axios: AxiosInstance = globalAxios, basePath: string = BASE_PATH) => {
+                const axiosRequestArgs :AxiosRequestConfig = {...localVarAxiosArgs.options, url: basePath + localVarAxiosArgs.url};
+                return axios.request(axiosRequestArgs);
+            };
+        },
+        /**
          * This function is an API endpoint that is frequently hit by the client at the /api/heartbeat endpoint. It updates the `last_online` field of the peer. It is tagged with \"peer\" for OpenAPI documentation.  ## Parameters  - `request`: The request data, which includes the heartbeat information.  ## Returns  the device policy when the device's `modified_at` differs from it.  <br>
          * @summary Heartbeat
          * @param {HeartbeatRequest} body 
@@ -853,6 +979,26 @@ export const PeerApiFactory = function (configuration?: Configuration, basePath?
             return PeerApiFp(configuration).admissionWebhookInfo(options).then((request) => request(axios, basePath));
         },
         /**
+         * Admin-only. Sets the device's enabled flag to 0: hbbs refuses connections to it. 404 for an unknown guid.
+         * @summary Disable a device
+         * @param {string} guid 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async deviceDisable(guid: string, options?: AxiosRequestConfig): Promise<AxiosResponse<void>> {
+            return PeerApiFp(configuration).deviceDisable(guid, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * Admin-only. Sets the device's enabled flag to 1. 404 for an unknown guid.
+         * @summary Enable a device
+         * @param {string} guid 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async deviceEnable(guid: string, options?: AxiosRequestConfig): Promise<AxiosResponse<void>> {
+            return PeerApiFp(configuration).deviceEnable(guid, options).then((request) => request(axios, basePath));
+        },
+        /**
          * This function is an API endpoint that is frequently hit by the client at the /api/heartbeat endpoint. It updates the `last_online` field of the peer. It is tagged with \"peer\" for OpenAPI documentation.  ## Parameters  - `request`: The request data, which includes the heartbeat information.  ## Returns  the device policy when the device's `modified_at` differs from it.  <br>
          * @summary Heartbeat
          * @param {HeartbeatRequest} body 
@@ -990,6 +1136,28 @@ export class PeerApi extends BaseAPI {
      */
     public async admissionWebhookInfo(options?: AxiosRequestConfig) : Promise<AxiosResponse<AdmissionWebhookInfo>> {
         return PeerApiFp(this.configuration).admissionWebhookInfo(options).then((request) => request(this.axios, this.basePath));
+    }
+    /**
+     * Admin-only. Sets the device's enabled flag to 0: hbbs refuses connections to it. 404 for an unknown guid.
+     * @summary Disable a device
+     * @param {string} guid 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof PeerApi
+     */
+    public async deviceDisable(guid: string, options?: AxiosRequestConfig) : Promise<AxiosResponse<void>> {
+        return PeerApiFp(this.configuration).deviceDisable(guid, options).then((request) => request(this.axios, this.basePath));
+    }
+    /**
+     * Admin-only. Sets the device's enabled flag to 1. 404 for an unknown guid.
+     * @summary Enable a device
+     * @param {string} guid 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof PeerApi
+     */
+    public async deviceEnable(guid: string, options?: AxiosRequestConfig) : Promise<AxiosResponse<void>> {
+        return PeerApiFp(this.configuration).deviceEnable(guid, options).then((request) => request(this.axios, this.basePath));
     }
     /**
      * This function is an API endpoint that is frequently hit by the client at the /api/heartbeat endpoint. It updates the `last_online` field of the peer. It is tagged with \"peer\" for OpenAPI documentation.  ## Parameters  - `request`: The request data, which includes the heartbeat information.  ## Returns  the device policy when the device's `modified_at` differs from it.  <br>

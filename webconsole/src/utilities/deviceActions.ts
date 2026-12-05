@@ -3,9 +3,9 @@ import { Admission, type AdmissionWebhookInfo } from '@/api';
 import type { RowAction } from '@/ui/RowMenu.vue';
 import { useConfirm } from '@/ui/confirm';
 import { useToast } from '@/ui/toast';
-import { askAdmissionWebhook, resetPeerKey, setPeerAdmission } from '@/utilities/api';
+import { askAdmissionWebhook, resetPeerKey, setPeerAdmission, setPeerEnabled } from '@/utilities/api';
 
-export type DeviceRef = { id: string; admission: Admission };
+export type DeviceRef = { id: string; guid: string; admission: Admission; status: number };
 
 const ADMISSIONS = [
     { state: Admission.Admitted, label: 'Admit', testid: 'device-admit' },
@@ -38,6 +38,13 @@ export function useDeviceActions(webhook: Ref<AdmissionWebhookInfo>, after: () =
             .catch((e) => toast.error(`Key of ${id} not reset: ${e?.response?.status ?? e}`));
     }
 
+    async function setEnabled(p: DeviceRef, enabled: boolean): Promise<void> {
+        if (!enabled && !(await confirm({ title: 'Disable device', body: `Disable device ${p.id}? Nobody can connect to it until it is enabled again.`, ok: 'Disable', danger: true }))) return;
+        setPeerEnabled(p.guid, enabled)
+            .then(() => { toast.ok(`Device ${p.id}: ${enabled ? 'enabled' : 'disabled'}`); return after(); })
+            .catch((e) => toast.error(`Device ${p.id} not changed: ${e?.response?.status ?? e}`));
+    }
+
     function admissionActions(p: DeviceRef): RowAction[] {
         return ADMISSIONS.map((a): RowAction => ({
             label: a.label, testid: a.testid, onSelect: () => admit(p.id, a.state),
@@ -49,6 +56,9 @@ export function useDeviceActions(webhook: Ref<AdmissionWebhookInfo>, after: () =
         return [
             { label: 'Ask webhook', testid: 'device-ask-webhook', onSelect: () => askWebhook(p.id),
                 hidden: !webhook.value.device_admission || !webhook.value.enabled || p.admission !== Admission.Pending },
+            p.status === 0
+                ? { label: 'Enable', testid: 'device-enable', onSelect: () => setEnabled(p, true) }
+                : { label: 'Disable…', testid: 'device-disable', danger: true, onSelect: () => setEnabled(p, false) },
             { label: 'Reset key…', testid: 'device-reset-key', danger: true, onSelect: () => resetKey(p.id) },
         ];
     }

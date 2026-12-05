@@ -55,13 +55,19 @@ export function searchGroupNames(q: string): Promise<Option[]> {
 }
 
 /** One page of devices ordered by ID; `q` matches the ID or hostname, `admission` is 0 pending, 1 admitted, 2 rejected. */
-export function listPeers(current: number, pageSize: number, q = "", admission?: number, online?: boolean): Promise<Page<Peer>> {
-    return page(new PeerApi(useUserStore().api_configuration).peerList(current, pageSize, undefined, admission, q || undefined, online));
+export function listPeers(current: number, pageSize: number, q = "", admission?: number, online?: boolean, status?: number): Promise<Page<Peer>> {
+    return page(new PeerApi(useUserStore().api_configuration).peerList(current, pageSize, status, admission, q || undefined, online));
 }
 
 /** One device for the device page (design-console-devices.md); rejects with status 404 for an unknown ID. */
 export function getPeer(id: string): Promise<PeerDetail> {
     return new PeerApi(useUserStore().api_configuration).peerDetail(id).then((r) => r.data);
+}
+
+/** Enables or disables the device with `guid`; a disabled device accepts no connection. */
+export function setPeerEnabled(guid: string, enabled: boolean): Promise<unknown> {
+    const api = new PeerApi(useUserStore().api_configuration);
+    return enabled ? api.deviceEnable(guid) : api.deviceDisable(guid);
 }
 
 /** Sets the admission state of device `id` (design-device-admission.md). */

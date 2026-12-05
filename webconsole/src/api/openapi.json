@@ -688,6 +688,72 @@
         ]
       }
     },
+    "/api/devices/{guid}/disable": {
+      "post": {
+        "tags": [
+          "peer"
+        ],
+        "summary": "Disable a device",
+        "description": "Admin-only. Sets the device's enabled flag to 0: hbbs refuses connections to it. 404 for an unknown guid.",
+        "operationId": "device_disable",
+        "parameters": [
+          {
+            "name": "guid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "authorization_admin": []
+          }
+        ]
+      }
+    },
+    "/api/devices/{guid}/enable": {
+      "post": {
+        "tags": [
+          "peer"
+        ],
+        "summary": "Enable a device",
+        "description": "Admin-only. Sets the device's enabled flag to 1. 404 for an unknown guid.",
+        "operationId": "device_enable",
+        "parameters": [
+          {
+            "name": "guid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "authorization_admin": []
+          }
+        ]
+      }
+    },
     "/api/peers/{id}/admission-check": {
       "post": {
         "tags": [
