@@ -142,7 +142,7 @@ const userFilter = ref(str(route.query.user));
 const viewerFilter = ref(str(route.query.viewer));
 const fromInput = ref(toLocalInput(num(route.query.from)));
 const toInput = ref(toLocalInput(num(route.query.to)));
-const connType = ref<number | ''>('');
+const connType = ref<number | ''>(route.query.conn_type === undefined ? '' : num(route.query.conn_type) ?? '');
 const outcome = ref('');
 const current = ref(1);
 const total = ref(0);
@@ -190,6 +190,7 @@ function syncQuery(): void {
     if (activeTab.value === 'conn') {
         if (userFilter.value) q.user = userFilter.value;
         if (viewerFilter.value) q.viewer = viewerFilter.value;
+        if (connType.value !== '') q.conn_type = String(connType.value);
         const f = toSeconds(fromInput.value), t = toSeconds(toInput.value);
         if (f !== undefined) q.from = String(f);
         if (t !== undefined) q.to = String(t);
@@ -257,7 +258,7 @@ async function disconnect(row: AuditConnLog): Promise<void> {
 }
 
 watch(total, () => { summary.value = String(total.value); });
-watch([activeTab, connType, outcome], () => { current.value = 1; load(); });
+watch([activeTab, connType, outcome], () => { current.value = 1; syncQuery(); load(); });
 watch([deviceFilter, userFilter, viewerFilter, fromInput, toInput], () => {
     current.value = 1;
     syncQuery();

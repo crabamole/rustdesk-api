@@ -12,7 +12,7 @@
     <DataTable :columns="COLUMNS[tab]" :rows="rows" :row-key="(r: any) => String(r.guid ?? r.id ?? r.created_at)" :loading="loading"
       :error="error" :clickable="tab === 'conn'" @row-click="(r: any) => tab === 'conn' && router.push({ name: 'audit-conn', params: { guid: r.guid } })" :empty="`No ${TABS.find((t) => t.key === tab)?.label.toLowerCase()} for this device`" row-testid="device-activity-row">
       <template #cell-time="{ row }"><span class="whitespace-nowrap">{{ formatTime(row.created_at) }}</span></template>
-      <template #cell-viewer="{ row }">{{ row.peer_name }} {{ row.peer_id ? `(${row.peer_id})` : '' }}</template>
+      <template #cell-viewer="{ row }"><span v-if="row.peer_id" class="font-mono text-fg">{{ row.peer_id }}</span> <span class="text-muted">{{ row.peer_name }}</span></template>
       <template #cell-user="{ row }">{{ row.user }}</template>
       <template #cell-ip="{ row }"><span class="font-mono">{{ row.ip }}</span></template>
       <template #cell-type="{ row }">{{ connTypeLabel(row.conn_type) }}</template>

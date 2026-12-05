@@ -123,7 +123,7 @@ const columns = [col('time', 'Time'), col('kind', 'Kind'), col('what', 'What'), 
 
 function goBack(): void {
     const prev = window.history.state?.back as string | null | undefined;
-    if (prev && prev.startsWith('/ui/')) router.back();
+    if (prev && prev.startsWith('/ui/audit') && !prev.startsWith('/ui/audit/conn/')) router.back();
     else router.push({ name: 'audit', query: { kind: 'conn' } });
 }
 

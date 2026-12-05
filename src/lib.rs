@@ -879,7 +879,10 @@ async fn audits_conn(
 ) -> Result<Json<utils::AuditPage<utils::AuditConnLog>>, (Status, String)> {
     let q = audit_query(current, pageSize, created_at, remote, conn_type)?;
     let seconds = |name: &str, v: Option<String>| -> Result<Option<i64>, (Status, String)> {
-        v.map(|s| s.parse::<i64>().map_err(|_| (Status::BadRequest, format!("invalid {name} {s:?}")))).transpose()
+        v.map(|s| {
+            s.parse::<i64>().ok().filter(|t| (0..=253_402_300_799).contains(t)).ok_or((Status::BadRequest, format!("invalid {name} {s:?}")))
+        })
+        .transpose()
     };
     let f = utils::AuditConnFilter { user, viewer, from: seconds("from", from)?, to: seconds("to", to)? };
     state
@@ -3858,6 +3861,8 @@ mod tests {
         assert!(ids(&b).is_empty());
         let (status, _) = get_json(&client, &admin, &q("&from=yesterday")).await;
         assert_eq!(status, Status::BadRequest);
+        let (status, _) = get_json(&client, &admin, &q("&to=99999999999999")).await;
+        assert_eq!(status, Status::BadRequest);
     }
 
     #[rocket::async_test]
@@ -3871,6 +3876,7 @@ mod tests {
         post_record(&client, "/api/audit/conn", &format!(r#"{{{base},"nonce":"o","ip":"203.0.113.10","action":"new"}}"#)).await;
         post_record(&client, "/api/audit/conn", &format!(r#"{{{base},"nonce":"z","peer":["987654321","viewer"],"type":0}}"#)).await;
         post_record(&client, "/api/audit/clipboard", r#"{"id":"dev-detail","uuid":"dXVpZA==","peer_id":"987654321","conn_id":4,"type":1,"format":"text","size":5,"info":"{}","nonce":"cb"}"#).await;
+        post_record(&client, "/api/audit/alarm", r#"{"id":"dev-detail","uuid":"dXVpZA==","typ":1,"info":"{}","conn_id":4,"nonce":"al"}"#).await;
         post_record(&client, "/api/audit/file", r#"{"id":"dev-detail","uuid":"dXVpZA==","peer_id":"987654321","conn_id":4,"type":1,"path":"/tmp/a","is_file":true,"info":"{}","nonce":"f"}"#).await;
         post_record(&client, "/api/audit/conn", &format!(r#"{{{base},"nonce":"c","action":"close"}}"#)).await;
 
@@ -3893,9 +3899,9 @@ mod tests {
             let kind = e["kind"].as_str().unwrap();
             if kind == "conn" { e["row"]["action"].as_str().unwrap().to_string() } else { kind.to_string() }
         }).collect();
-        assert_eq!(seq, ["open", "authorized", "clipboard", "file", "close"]);
+        assert_eq!(seq, ["open", "authorized", "clipboard", "alarm", "file", "close"]);
         assert_eq!(body["events"][0]["row"]["info"]["ip"], "203.0.113.10");
-        assert_eq!(body["events"][3]["row"]["path"], "/tmp/a");
+        assert_eq!(body["events"][4]["row"]["path"], "/tmp/a");
     }
 
     #[rocket::async_test]
