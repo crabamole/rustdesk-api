@@ -3310,13 +3310,15 @@ impl Database {
     /// client-controlled `POST /api/audit/file` can store a non-JSON string there (§12.1 is
     /// unauthenticated); casting that string to jsonb in SQL would 500 every page. Parsing
     /// happens in Rust instead, in `audit_file_log_from_row`.
-    pub async fn list_audit_files(&self, q: &utils::AuditQuery) -> Option<(i64, Vec<utils::AuditFileLog>)> {
+    pub async fn list_audit_files(&self, q: &utils::AuditQuery, user: Option<&str>) -> Option<(i64, Vec<utils::AuditFileLog>)> {
         const WHERE: &str = "WHERE ($1::text IS NULL OR a.created_at >= ($1::timestamp AT TIME ZONE 'UTC')) \
-             AND ($2::text IS NULL OR convert_from(a.remote, 'UTF8') LIKE $2)";
+             AND ($2::text IS NULL OR convert_from(a.remote, 'UTF8') LIKE $2) \
+             AND ($3::text IS NULL OR u.name LIKE $3)";
 
-        let total: i64 = sqlx::query_scalar(&format!("SELECT count(*) FROM audit_file a {WHERE}"))
+        let total: i64 = sqlx::query_scalar(&format!("SELECT count(*) FROM audit_file a LEFT JOIN \"user\" u ON u.guid = a.\"user\" {WHERE}"))
             .bind(&q.created_at)
             .bind(&q.pattern)
+            .bind(user)
             .fetch_one(&self.pool)
             .await
             .map_err(|e| log::error!("list_audit_files count error: {e:?}"))
@@ -3332,10 +3334,11 @@ impl Database {
                j.i->'info' AS raw_info \
              FROM audit_file a CROSS JOIN LATERAL (SELECT a.info::jsonb AS i) j \
              LEFT JOIN \"user\" u ON u.guid = a.\"user\" {WHERE} \
-             ORDER BY a.created_at DESC LIMIT $3 OFFSET $4"
+             ORDER BY a.created_at DESC LIMIT $4 OFFSET $5"
         ))
         .bind(&q.created_at)
         .bind(&q.pattern)
+            .bind(user)
         .bind(q.limit)
         .bind(q.offset)
         .fetch_all(&self.pool)
@@ -3352,13 +3355,15 @@ impl Database {
 
     /// Admin read API (audit-api-spec.md §15): clipboard text arrivals; `info.info` is read as
     /// plain jsonb for the reason given at `list_audit_files`.
-    pub async fn list_audit_clipboards(&self, q: &utils::AuditQuery) -> Option<(i64, Vec<utils::AuditClipboardLog>)> {
+    pub async fn list_audit_clipboards(&self, q: &utils::AuditQuery, user: Option<&str>) -> Option<(i64, Vec<utils::AuditClipboardLog>)> {
         const WHERE: &str = "WHERE ($1::text IS NULL OR a.created_at >= ($1::timestamp AT TIME ZONE 'UTC')) \
-             AND ($2::text IS NULL OR convert_from(a.remote, 'UTF8') LIKE $2)";
+             AND ($2::text IS NULL OR convert_from(a.remote, 'UTF8') LIKE $2) \
+             AND ($3::text IS NULL OR u.name LIKE $3)";
 
-        let total: i64 = sqlx::query_scalar(&format!("SELECT count(*) FROM audit_clipboard a {WHERE}"))
+        let total: i64 = sqlx::query_scalar(&format!("SELECT count(*) FROM audit_clipboard a LEFT JOIN \"user\" u ON u.guid = a.\"user\" {WHERE}"))
             .bind(&q.created_at)
             .bind(&q.pattern)
+            .bind(user)
             .fetch_one(&self.pool)
             .await
             .map_err(|e| log::error!("list_audit_clipboards count error: {e:?}"))
@@ -3374,10 +3379,11 @@ impl Database {
                j.i->'info' AS raw_info \
              FROM audit_clipboard a CROSS JOIN LATERAL (SELECT a.info::jsonb AS i) j \
              LEFT JOIN \"user\" u ON u.guid = a.\"user\" {WHERE} \
-             ORDER BY a.created_at DESC LIMIT $3 OFFSET $4"
+             ORDER BY a.created_at DESC LIMIT $4 OFFSET $5"
         ))
         .bind(&q.created_at)
         .bind(&q.pattern)
+            .bind(user)
         .bind(q.limit)
         .bind(q.offset)
         .fetch_all(&self.pool)
@@ -3396,13 +3402,15 @@ impl Database {
     ///
     /// Same reasoning as `list_audit_files`: `info.info` is read as plain jsonb and parsed in
     /// Rust (`audit_alarm_log_from_row`), never cast from text in SQL.
-    pub async fn list_audit_alarms(&self, q: &utils::AuditQuery) -> Option<(i64, Vec<utils::AuditAlarmLog>)> {
+    pub async fn list_audit_alarms(&self, q: &utils::AuditQuery, user: Option<&str>) -> Option<(i64, Vec<utils::AuditAlarmLog>)> {
         const WHERE: &str = "WHERE ($1::text IS NULL OR a.created_at >= ($1::timestamp AT TIME ZONE 'UTC')) \
-             AND ($2::text IS NULL OR convert_from(a.device, 'UTF8') LIKE $2)";
+             AND ($2::text IS NULL OR convert_from(a.device, 'UTF8') LIKE $2) \
+             AND ($3::text IS NULL OR u.name LIKE $3)";
 
-        let total: i64 = sqlx::query_scalar(&format!("SELECT count(*) FROM audit_alarm a {WHERE}"))
+        let total: i64 = sqlx::query_scalar(&format!("SELECT count(*) FROM audit_alarm a LEFT JOIN \"user\" u ON u.guid = a.\"user\" {WHERE}"))
             .bind(&q.created_at)
             .bind(&q.pattern)
+            .bind(user)
             .fetch_one(&self.pool)
             .await
             .map_err(|e| log::error!("list_audit_alarms count error: {e:?}"))
@@ -3417,10 +3425,11 @@ impl Database {
                extract(epoch FROM a.created_at)::bigint AS created_at \
              FROM audit_alarm a CROSS JOIN LATERAL (SELECT a.info::jsonb AS i) j \
              LEFT JOIN \"user\" u ON u.guid = a.\"user\" {WHERE} \
-             ORDER BY a.created_at DESC LIMIT $3 OFFSET $4"
+             ORDER BY a.created_at DESC LIMIT $4 OFFSET $5"
         ))
         .bind(&q.created_at)
         .bind(&q.pattern)
+            .bind(user)
         .bind(q.limit)
         .bind(q.offset)
         .fetch_all(&self.pool)

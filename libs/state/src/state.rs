@@ -1074,16 +1074,16 @@ impl ApiState {
         self.db.list_audit_consoles(q).await
     }
 
-    pub async fn list_audit_files(&self, q: &utils::AuditQuery) -> Option<(i64, Vec<utils::AuditFileLog>)> {
-        self.db.list_audit_files(q).await
+    pub async fn list_audit_files(&self, q: &utils::AuditQuery, user: Option<&str>) -> Option<(i64, Vec<utils::AuditFileLog>)> {
+        self.db.list_audit_files(q, user).await
     }
 
-    pub async fn list_audit_clipboards(&self, q: &utils::AuditQuery) -> Option<(i64, Vec<utils::AuditClipboardLog>)> {
-        self.db.list_audit_clipboards(q).await
+    pub async fn list_audit_clipboards(&self, q: &utils::AuditQuery, user: Option<&str>) -> Option<(i64, Vec<utils::AuditClipboardLog>)> {
+        self.db.list_audit_clipboards(q, user).await
     }
 
-    pub async fn list_audit_alarms(&self, q: &utils::AuditQuery) -> Option<(i64, Vec<utils::AuditAlarmLog>)> {
-        self.db.list_audit_alarms(q).await
+    pub async fn list_audit_alarms(&self, q: &utils::AuditQuery, user: Option<&str>) -> Option<(i64, Vec<utils::AuditAlarmLog>)> {
+        self.db.list_audit_alarms(q, user).await
     }
 }
 

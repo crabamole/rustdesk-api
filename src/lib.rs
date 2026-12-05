@@ -1307,9 +1307,10 @@ async fn audit_clipboard(
 /// # Clipboard text audit log
 ///
 /// Not in RustDesk Pro (audit-api-spec.md §15): newest first; `remote` is an SQL LIKE pattern.
+/// Ours: `user` is an SQL LIKE pattern on the name of the record's user.
 #[openapi(tag = "audit")]
 #[allow(non_snake_case)]
-#[get("/api/audits/clipboard?<current>&<pageSize>&<created_at>&<remote>")]
+#[get("/api/audits/clipboard?<current>&<pageSize>&<created_at>&<remote>&<user>")]
 async fn audits_clipboard(
     state: &State<ApiState>,
     _user: AuthenticatedAdmin,
@@ -1317,10 +1318,11 @@ async fn audits_clipboard(
     pageSize: Option<i64>,
     created_at: Option<String>,
     remote: Option<String>,
+    user: Option<String>,
 ) -> Result<Json<utils::AuditPage<utils::AuditClipboardLog>>, (Status, String)> {
     let q = audit_query(current, pageSize, created_at, remote, None)?;
     state
-        .list_audit_clipboards(&q)
+        .list_audit_clipboards(&q, user.as_deref())
         .await
         .map(|(total, data)| Json(utils::AuditPage { total, data }))
         .ok_or((Status::InternalServerError, "cannot read audit log".to_string()))
@@ -1329,9 +1331,10 @@ async fn audits_clipboard(
 /// # File transfer audit log
 ///
 /// Pro-compatible (`audits.py file`): newest first; `remote` is an SQL LIKE pattern.
+/// Ours: `user` is an SQL LIKE pattern on the name of the record's user.
 #[openapi(tag = "audit")]
 #[allow(non_snake_case)]
-#[get("/api/audits/file?<current>&<pageSize>&<created_at>&<remote>")]
+#[get("/api/audits/file?<current>&<pageSize>&<created_at>&<remote>&<user>")]
 async fn audits_file(
     state: &State<ApiState>,
     _user: AuthenticatedAdmin,
@@ -1339,10 +1342,11 @@ async fn audits_file(
     pageSize: Option<i64>,
     created_at: Option<String>,
     remote: Option<String>,
+    user: Option<String>,
 ) -> Result<Json<utils::AuditPage<utils::AuditFileLog>>, (Status, String)> {
     let q = audit_query(current, pageSize, created_at, remote, None)?;
     state
-        .list_audit_files(&q)
+        .list_audit_files(&q, user.as_deref())
         .await
         .map(|(total, data)| Json(utils::AuditPage { total, data }))
         .ok_or((Status::InternalServerError, "cannot read audit log".to_string()))
@@ -1351,9 +1355,10 @@ async fn audits_file(
 /// # Security alarm audit log
 ///
 /// Pro-compatible (`audits.py alarm`): newest first; `device` is an SQL LIKE pattern.
+/// Ours: `user` is an SQL LIKE pattern on the name of the record's user.
 #[openapi(tag = "audit")]
 #[allow(non_snake_case)]
-#[get("/api/audits/alarm?<current>&<pageSize>&<created_at>&<device>")]
+#[get("/api/audits/alarm?<current>&<pageSize>&<created_at>&<device>&<user>")]
 async fn audits_alarm(
     state: &State<ApiState>,
     _user: AuthenticatedAdmin,
@@ -1361,10 +1366,11 @@ async fn audits_alarm(
     pageSize: Option<i64>,
     created_at: Option<String>,
     device: Option<String>,
+    user: Option<String>,
 ) -> Result<Json<utils::AuditPage<utils::AuditAlarmLog>>, (Status, String)> {
     let q = audit_query(current, pageSize, created_at, device, None)?;
     state
-        .list_audit_alarms(&q)
+        .list_audit_alarms(&q, user.as_deref())
         .await
         .map(|(total, data)| Json(utils::AuditPage { total, data }))
         .ok_or((Status::InternalServerError, "cannot read audit log".to_string()))
@@ -3863,6 +3869,43 @@ mod tests {
         assert_eq!(status, Status::BadRequest);
         let (status, _) = get_json(&client, &admin, &q("&to=99999999999999")).await;
         assert_eq!(status, Status::BadRequest);
+    }
+
+    #[rocket::async_test]
+    async fn test_audit_user_filter() {
+        let client = test_client().await;
+        let state = client.rocket().state::<ApiState>().unwrap();
+        state.test_register_device("dev-user-filter", "dXVpZA==").await;
+        let admin = login_admin(&client).await;
+        create_user_and_login(&client, &admin, "trace-a").await;
+        create_user_and_login(&client, &admin, "trace-b").await;
+        let dev = r#""id":"dev-user-filter","uuid":"dXVpZA==""#;
+        for cid in [1, 2] {
+            post_record(&client, "/api/audit/file", &format!(r#"{{{dev},"peer_id":"987654321","conn_id":{cid},"type":1,"path":"/tmp/a","is_file":true,"info":"{{}}","nonce":"uf-f{cid}"}}"#)).await;
+            post_record(&client, "/api/audit/clipboard", &format!(r#"{{{dev},"peer_id":"987654321","conn_id":{cid},"type":1,"format":"text","size":5,"info":"{{}}","nonce":"uf-c{cid}"}}"#)).await;
+            post_record(&client, "/api/audit/alarm", &format!(r#"{{{dev},"typ":1,"info":"{{}}","conn_id":{cid},"nonce":"uf-a{cid}"}}"#)).await;
+        }
+        post_record(&client, "/api/audit/file", &format!(r#"{{{dev},"peer_id":"987654321","conn_id":3,"type":1,"path":"/tmp/b","is_file":true,"info":"{{}}","nonce":"uf-f3"}}"#)).await;
+        for (table, k) in [("audit_file", "f"), ("audit_clipboard", "c"), ("audit_alarm", "a")] {
+            for (cid, name) in [(1, "trace-a"), (2, "trace-b")] {
+                state.test_exec_sql(&format!("UPDATE {table} SET \"user\" = (SELECT guid FROM \"user\" WHERE name = '{name}') WHERE info::jsonb->>'nonce' = 'uf-{k}{cid}'")).await;
+            }
+        }
+        state.test_exec_sql("UPDATE audit_file SET \"user\" = NULL WHERE info::jsonb->>'nonce' = 'uf-f3'").await;
+
+        for (path, dev_param, all) in [("file", "remote", 3), ("clipboard", "remote", 2), ("alarm", "device", 2)] {
+            let q = |extra: &str| format!("/api/audits/{path}?current=1&pageSize=10&{dev_param}=dev-user-filter{extra}");
+            let (_, b) = get_json(&client, &admin, &q("&user=%25trace-a%25")).await;
+            let rows = b["data"].as_array().unwrap();
+            assert_eq!(rows.len(), 1, "{path}: one trace-a row");
+            assert!(rows.iter().all(|r| r["user"] == "trace-a"), "{path}: {b}");
+            assert_eq!(b["total"], 1, "{path}: total uses the filter");
+            let (_, b) = get_json(&client, &admin, &q("&user=%25nobody%25")).await;
+            assert!(b["data"].as_array().unwrap().is_empty(), "{path}");
+            assert_eq!(b["total"], 0, "{path}");
+            let (_, b) = get_json(&client, &admin, &q("")).await;
+            assert_eq!(b["data"].as_array().unwrap().len(), all, "{path}: no filter shows every row");
+        }
     }
 
     #[rocket::async_test]

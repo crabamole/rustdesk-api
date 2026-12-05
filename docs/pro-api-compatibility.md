@@ -145,9 +145,9 @@ Upstream clients log in by polling `GET /api/oidc/auth-query`; that login is not
 | Method | Path | Source | Status | Notes |
 |---|---|---|---|---|
 | GET | /api/audits/conn | [S] `audits.py` | implemented | admin-only; newest first; `remote`/`conn_type` filters, per audit-api-spec.md §9; rows also carry the viewer machine (`peer_hostname`, `peer_os`, `peer_login_ip`); ours: `device_online`, `device_last_online`, `remote` also matches the hostname; `user`, `viewer` (LIKE), `from`, `to` (Unix seconds; connections open in that range; invalid → 400) |
-| GET | /api/audits/file | [S] `audits.py` | implemented | admin-only; newest first; `remote` filter, per audit-api-spec.md §9; ours: `conn` (the connection the record belongs to, docs/design-console-activity.md), `remote_name` |
-| GET | /api/audits/clipboard | ours | implemented | crabamole addition, not in Pro; admin-only; newest first; `remote` filter, per audit-api-spec.md §15; ours: `conn` (the connection the record belongs to, docs/design-console-activity.md), `remote_name` |
-| GET | /api/audits/alarm | [S] `audits.py` | implemented | admin-only; newest first; `device` filter, per audit-api-spec.md §9; ours: `conn` (the connection the record belongs to, docs/design-console-activity.md), `device_name` |
+| GET | /api/audits/file | [S] `audits.py` | implemented | admin-only; newest first; `remote` filter, per audit-api-spec.md §9; ours: `conn` (the connection the record belongs to, docs/design-console-activity.md), `remote_name`, `user` (LIKE on the record's user name, docs/design-console-people.md) |
+| GET | /api/audits/clipboard | ours | implemented | crabamole addition, not in Pro; admin-only; newest first; `remote` filter, per audit-api-spec.md §15; ours: `conn` (the connection the record belongs to, docs/design-console-activity.md), `remote_name`, `user` (LIKE on the record's user name, docs/design-console-people.md) |
+| GET | /api/audits/alarm | [S] `audits.py` | implemented | admin-only; newest first; `device` filter, per audit-api-spec.md §9; ours: `conn` (the connection the record belongs to, docs/design-console-activity.md), `device_name`, `user` (LIKE on the record's user name, docs/design-console-people.md) |
 | GET | /api/audits/console | [S] `audits.py` | implemented | admin-only; newest first; returns rows logged by admin and CLI actions per audit-api-spec.md §9/§14.2 |
 | POST | /api/audits/conn/<guid>/disconnect | ours | implemented | admin-only; 404 unknown, 409 ended; sets disconnect_at and queues the conn_id for heartbeat delivery per audit-api-spec.md §10 |
 
