@@ -3778,7 +3778,7 @@ mod tests {
                 .fetch_all(&first.pool)
                 .await
                 .unwrap();
-        assert_eq!(applied, (1..=23).map(|v| (v, true)).collect::<Vec<_>>());
+        assert_eq!(applied, (1..=24).map(|v| (v, true)).collect::<Vec<_>>());
         first.pool.close().await;
 
         // Second start on the same database must not fail or duplicate rows.
