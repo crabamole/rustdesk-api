@@ -1732,7 +1732,7 @@ async fn peers(
 /// GET /api/peer-list?current=1&pageSize=10&q=laptop
 #[openapi(tag = "peer")]
 #[allow(non_snake_case)]
-#[get("/api/peer-list?<current>&<pageSize>&<status>&<admission>&<q>", format = "application/json")]
+#[get("/api/peer-list?<current>&<pageSize>&<status>&<admission>&<q>&<online>", format = "application/json")]
 async fn peer_list(
     state: &State<ApiState>,
     _user: AuthenticatedAdmin,
@@ -1741,11 +1741,12 @@ async fn peer_list(
     status: Option<i16>,
     admission: Option<i16>,
     q: Option<&str>,
+    online: Option<bool>,
 ) -> Result<Json<PeersResponse>, status::NotFound<()>> {
     log::debug!("peer_list");
     let (offset, limit) = page(current, pageSize);
     let (total, data) = state
-        .get_peers(non_empty(q), status, admission, offset, limit)
+        .get_peers(non_empty(q), status, admission, online, offset, limit)
         .await
         .ok_or(status::NotFound::<()>(()))?;
     Ok(Json(PeersResponse { msg: "success".to_string(), total: total as u32, data }))
@@ -4181,6 +4182,29 @@ mod tests {
         assert_eq!(status, Status::Ok);
         assert_eq!(peer_ids(&body), ["dev-admin", "dev-none", "dev-user"]);
         assert_eq!(body["total"], 3);
+    }
+
+    #[rocket::async_test]
+    async fn test_peer_list_online_filter() {
+        let client = test_client().await;
+        let admin = login_admin(&client).await;
+        let state = client.rocket().state::<ApiState>().unwrap();
+        state.test_register_device("dev-on", "b24=").await;
+        state.test_register_device("dev-off", "b2Zm").await;
+        let resp = client
+            .post("/api/heartbeat")
+            .header(ContentType::JSON)
+            .signed_body("/api/heartbeat", r#"{"id":"dev-on","modified_at":0,"uuid":"b24=","ver":0}"#)
+            .dispatch()
+            .await;
+        assert_eq!(resp.status(), Status::Ok);
+        let (_, body) = get_json(&client, &admin, "/api/peer-list?current=1&pageSize=100&online=true").await;
+        assert_eq!(peer_ids(&body), ["dev-on"]);
+        assert_eq!(body["total"], 1);
+        let (_, body) = get_json(&client, &admin, "/api/peer-list?current=1&pageSize=100&online=false").await;
+        assert_eq!(peer_ids(&body), ["dev-off"]);
+        let (_, body) = get_json(&client, &admin, "/api/peer-list?current=1&pageSize=100").await;
+        assert_eq!(body["total"], 2);
     }
 
     #[rocket::async_test]

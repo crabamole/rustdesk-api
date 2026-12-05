@@ -247,7 +247,7 @@ mod tests {
             let (url, _) = stub(status, body, Default::default()).await;
             let (state, store) = pending("we1").await;
             assert_eq!(webhook(&url).check(&store, "we1").await, expected, "{body}");
-            let (_, peers) = state.get_peers(Some("we1"), None, None, 0, 10).await.unwrap();
+            let (_, peers) = state.get_peers(Some("we1"), None, None, None, 0, 10).await.unwrap();
             assert_eq!(peers[0].admission_webhook_result.as_deref(), Some(stored));
         }
     }
@@ -276,7 +276,7 @@ mod tests {
         let (outcome, _) = tokio::join!(w.check(&store, "wl1"), admin);
         assert_eq!(outcome, CheckOutcome::NotApplied(Admission::Admitted));
         assert_eq!(state.device_admission("wl1", "dXVpZA==").await, Some(Admission::Rejected));
-        let (_, peers) = state.get_peers(Some("wl1"), None, None, 0, 10).await.unwrap();
+        let (_, peers) = state.get_peers(Some("wl1"), None, None, None, 0, 10).await.unwrap();
         assert_eq!(peers[0].admission_webhook_result.as_deref(), Some("admit (not applied)"));
     }
 
@@ -289,7 +289,7 @@ mod tests {
         let CheckOutcome::Failed(msg) = webhook(&url).check(&store, "wc1").await else { panic!("expected Failed") };
         assert!(msg.starts_with("error: "), "{msg}");
         assert!(!msg.contains("127.0.0.1") && !msg.contains("http://"), "{msg}");
-        let (_, peers) = state.get_peers(Some("wc1"), None, None, 0, 10).await.unwrap();
+        let (_, peers) = state.get_peers(Some("wc1"), None, None, None, 0, 10).await.unwrap();
         assert_eq!(peers[0].admission_webhook_result.as_deref(), Some(msg.as_str()));
     }
 
@@ -308,7 +308,7 @@ mod tests {
         });
         let (state, store) = pending("wr1").await;
         assert_eq!(webhook(&url).check(&store, "wr1").await, CheckOutcome::Failed("HTTP 307".into()));
-        let (_, peers) = state.get_peers(Some("wr1"), None, None, 0, 10).await.unwrap();
+        let (_, peers) = state.get_peers(Some("wr1"), None, None, None, 0, 10).await.unwrap();
         assert_eq!(peers[0].admission_webhook_result.as_deref(), Some("HTTP 307"));
         assert_eq!(state.device_admission("wr1", "dXVpZA==").await, Some(Admission::Pending));
         assert!(target_seen.lock().unwrap().is_none(), "redirect target must not be called");

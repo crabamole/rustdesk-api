@@ -112,7 +112,7 @@ mod tests {
     async fn record_result_is_listed() {
         let (state, store) = store_with("wh3").await;
         store.record_result("wh3", "timeout").await;
-        let (_, peers) = state.get_peers(Some("wh3"), None, None, 0, 10).await.unwrap();
+        let (_, peers) = state.get_peers(Some("wh3"), None, None, None, 0, 10).await.unwrap();
         assert_eq!(peers[0].admission_webhook_result.as_deref(), Some("timeout"));
         assert!(peers[0].admission_webhook_at.is_some());
         assert!(store.is_registered("wh3").await && !store.is_registered("nobody").await);

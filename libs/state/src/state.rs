@@ -576,13 +576,13 @@ impl ApiState {
     }
 
     /// One page of peers and the total matching
-    pub async fn get_peers(&self, q: Option<&str>, status: Option<i16>, admission: Option<i16>, offset: i64, limit: i64) -> Option<(i64, Vec<Peer>)> {
-        self.db.get_peers(None, q, status, admission, offset, limit).await
+    pub async fn get_peers(&self, q: Option<&str>, status: Option<i16>, admission: Option<i16>, online: Option<bool>, offset: i64, limit: i64) -> Option<(i64, Vec<Peer>)> {
+        self.db.get_peers(None, q, status, admission, online, offset, limit).await
     }
 
     /// One page of the devices `user` is logged in on (live owner session), and the total matching
     pub async fn get_own_peers(&self, user: &UserId, q: Option<&str>, status: Option<i16>, offset: i64, limit: i64) -> Option<(i64, Vec<Peer>)> {
-        self.db.get_peers(Some(user), q, status, None, offset, limit).await
+        self.db.get_peers(Some(user), q, status, None, None, offset, limit).await
     }
 
     /// One page of groups and the total matching
@@ -1707,7 +1707,7 @@ mod tests {
     #[tokio::test]
     async fn get_peers_empty() {
         let state = test_state().await;
-        let (total, peers) = state.get_peers(None, None, None, 0, 100).await.unwrap();
+        let (total, peers) = state.get_peers(None, None, None, None, 0, 100).await.unwrap();
         assert_eq!(total, 0);
         assert!(peers.is_empty());
     }
