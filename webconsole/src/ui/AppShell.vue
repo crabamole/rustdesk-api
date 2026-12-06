@@ -34,7 +34,7 @@ const summary = providePageSummary();
 const pageTitle = providePageTitle();
 const wide = window.matchMedia('(min-width: 768px)');
 const closeOnWide = (): void => { if (wide.matches) drawer.value = false; };
-onMounted(() => wide.addEventListener('change', closeOnWide));
+onMounted(() => { wide.addEventListener('change', closeOnWide); versions.fetchVersions(); });
 onUnmounted(() => wide.removeEventListener('change', closeOnWide));
 watch(() => route.name, () => { summary.value = ''; pageTitle.value = ''; drawer.value = false; });
 const title = computed(() => pageTitle.value || navGroups.flatMap((g) => g.items).find((i) => i.route === route.name)?.name || '');

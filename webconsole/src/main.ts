@@ -15,7 +15,6 @@ import { useUserStore } from '@/stores/sctgDeskStore';
 import '@/index.scss'
 import { applyStoredTheme } from '@/ui/theme'
 import { RouteLocationNormalized } from 'vue-router'
-import { useVersionsStore } from '@/stores/versionsStore';
 
 /**
  * The routes of the application.
@@ -104,8 +103,3 @@ applyStoredTheme()
 createApp(App).use(router)
     .use(pinia)
     .mount('#app')
-
-/**
- * Fetches the versions into the main pinia store.
- */
-useVersionsStore().fetchVersions();

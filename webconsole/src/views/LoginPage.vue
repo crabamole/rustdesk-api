@@ -7,16 +7,24 @@ This website use:
 - And many others
 -->
 <template>
-    <div class="flex min-h-screen items-center justify-center bg-bg px-4 py-12 text-fg">
-        <div class="w-full max-w-sm rounded border border-line bg-panel p-6">
-            <img class="mx-auto h-10 w-auto" :src="$require('@/assets/crabamole.svg')" alt="crabamole" />
-            <h1 class="mt-6 text-center text-lg font-semibold text-fg">rustdesk-api v{{ serverVersion }}</h1>
-            <p id="loginResult" class="mt-4 text-center text-sm text-danger"></p>
-            <div class="mt-4 flex flex-col gap-2">
-                <Button v-for="oauthprovider in oauthproviders" :key="oauthprovider.name" variant="primary" size="md"
-                    class="w-full justify-center" @click="oidcAuth_step1(oauthprovider)">Sign in with {{ capitalizeFirstLetter(oauthprovider.name) }}</Button>
+    <div class="relative flex min-h-screen items-center justify-center overflow-hidden bg-bg px-4 py-12 text-fg">
+        <div class="pointer-events-none absolute inset-0 login-dots" aria-hidden="true"></div>
+        <div class="pointer-events-none absolute inset-0 login-glow" aria-hidden="true"></div>
+        <div class="relative grid w-full max-w-sm justify-items-center gap-4 rounded-md border border-line bg-panel px-6 py-7" data-testid="login-card">
+            <img class="h-12 w-12" :src="$require('@/assets/crabamole.svg')" alt="" />
+            <div class="text-center">
+                <h1 class="text-lg font-semibold text-fg">Sign in</h1>
+                <p class="mt-1 text-[13px] text-muted">Continue with your organization account.</p>
             </div>
+            <p v-if="state === 'signing-in'" class="flex items-center gap-2 text-[13px]" data-testid="login-status">
+                <span class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none" aria-hidden="true"></span>Signing in…
+            </p>
+            <p v-else-if="message" :class="['text-center text-[13px]', state === 'unavailable' ? 'text-muted' : 'text-danger']" data-testid="login-status">{{ message }}</p>
+            <Button v-if="retry" variant="primary" size="md" class="w-full justify-center" data-testid="login-retry" @click="signIn">Try again</Button>
+            <Button v-else-if="provider && state !== 'unavailable'" variant="primary" size="md" class="w-full justify-center" data-testid="login-button"
+                :disabled="state === 'signing-in'" @click="signIn"><KeyIcon class="h-4 w-4" aria-hidden="true" />Login with OIDC</Button>
         </div>
+        <span class="absolute bottom-3 left-4 text-xs text-muted">crabamole</span>
     </div>
 </template>
 <script setup lang="ts">
@@ -24,53 +32,40 @@ import { $require, generateUUIDBase64Encoded } from '@/utilities/viteHelper.js'
 import { useUserStore } from '@/stores/sctgDeskStore';
 import { useRouter } from 'vue-router';
 import { takeRedirect } from '@/utilities/redirect';
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { LoginApi, Configuration } from '@/api';
-import { useVersionsStore } from '@/stores/versionsStore';
 import { basePath } from '@/utilities/api';
 import Button from '@/ui/Button.vue';
+import { KeyIcon } from '@heroicons/vue/20/solid';
 import { randomVerifier, s256Challenge } from '@/utilities/pkce';
 
-const serverVersion = ref("");
+type State = 'idle' | 'signing-in' | 'expired' | 'failed' | 'unavailable';
 
 const userStore = useUserStore();
 const router = useRouter();
 
-type OauthProvider = {
-    name: string;
-    rustdesk_name: string;
+const state = ref<State>('idle');
+/** The provider's RustDesk name (the `op` of the OIDC request); never shown. */
+const provider = ref('');
+
+const MESSAGES: Partial<Record<State, string>> = {
+    expired: 'Your sign-in session expired.',
+    failed: 'Sign-in failed.',
+    unavailable: 'Sign-in is not available. Contact your administrator.',
 };
+const message = computed(() => MESSAGES[state.value] ?? '');
+const retry = computed(() => (state.value === 'expired' || state.value === 'failed') && provider.value !== '');
 
-const oauthproviders = ref([] as OauthProvider[]);
-
-/**
- * Sets the inner text of the element with the ID "loginResult" to the specified message.
- *
- * @param {string} message - The message to be displayed.
- * @return {void} This function does not return a value.
- */
-function setLoginResult(message: string): void {
-    document.getElementById("loginResult").innerText = message;
-}
-
-/**
- * Performs the first step of the OIDC authentication process.
- *
- * @param {OauthProvider} provider - The OauthProvider object representing the chosen provider.
- * @return {Promise<void>} - A promise that resolves when the authentication process is complete.
- */
-async function oidcAuth_step1(provider: OauthProvider) {
-    const configuration = new Configuration({
-        basePath: basePath,
-    });
-    const loginApi = new LoginApi(configuration);
+/** Starts the OIDC sign-in with a fresh PKCE verifier and sends the browser to the provider. */
+async function signIn() {
+    const loginApi = new LoginApi(new Configuration({ basePath: basePath }));
     const verifier = randomVerifier();
     let codeChallenge: string;
     try {
         codeChallenge = await s256Challenge(verifier);
     } catch (error) {
         console.log(error);
-        setLoginResult("OIDC authentication failed");
+        state.value = 'failed';
         return;
     }
     const oidcAuthRequest = {
@@ -80,14 +75,14 @@ async function oidcAuth_step1(provider: OauthProvider) {
             type: "oidc",
         },
         id: userStore.id,
-        op: provider.rustdesk_name,
+        op: provider.value,
         uuid: userStore.uuid_base64,
         returnTo: window.location.origin + '/ui/login',
         codeChallenge: codeChallenge,
     }
     loginApi.oidcAuth(oidcAuthRequest).then((response) => {
         if (!response.data.url) {
-            setLoginResult("OIDC provider not configured");
+            state.value = 'failed';
             return;
         }
         sessionStorage.setItem('oidc_id', userStore.id);
@@ -96,21 +91,22 @@ async function oidcAuth_step1(provider: OauthProvider) {
         window.location.href = response.data.url;
     }).catch((error) => {
         console.log(error);
-        setLoginResult("OIDC authentication failed");
+        state.value = 'failed';
     });
 }
 
 function handleOidcResult(result: string) {
     const id = sessionStorage.getItem('oidc_id');
     const uuid = sessionStorage.getItem('oidc_uuid');
-    sessionStorage.removeItem('oidc_id');
     const verifier = sessionStorage.getItem('oidc_verifier');
+    sessionStorage.removeItem('oidc_id');
     sessionStorage.removeItem('oidc_uuid');
     sessionStorage.removeItem('oidc_verifier');
     if (!id || !uuid || !verifier) {
-        setLoginResult("OIDC session expired, please try again");
+        state.value = 'expired';
         return;
     }
+    state.value = 'signing-in';
     const configuration = new Configuration({ basePath: basePath });
     const loginApi = new LoginApi(configuration);
     loginApi.oidcToken({ result, codeVerifier: verifier, id, uuid }).then((response) => {
@@ -125,28 +121,15 @@ function handleOidcResult(result: string) {
             const target = takeRedirect();
             if (target) router.replace(target); else router.replace({ name: 'dashboard' });
         } else {
-            setLoginResult("OIDC login failed");
+            state.value = 'failed';
         }
     }).catch((error) => {
         console.log(error);
-        setLoginResult("OIDC login failed");
+        state.value = 'failed';
     });
 }
 
-/**
- * Capitalizes the first letter of a given string.
- *
- * @param {string} string - The string to capitalize.
- * @return {string} The capitalized string.
- */
-function capitalizeFirstLetter(string: string): string {
-    return string.charAt(0).toUpperCase() + string.slice(1);
-}
-
 onMounted(() => {
-    useVersionsStore().fetchVersions().then(() => {
-        serverVersion.value = useVersionsStore().serverVersion;
-    })
     userStore.uuid_base64 = generateUUIDBase64Encoded();
     userStore.id = Math.random().toString(36).substring(2, 15);
 
@@ -156,26 +139,28 @@ onMounted(() => {
     if (oidcResult) {
         window.history.replaceState({}, '', window.location.pathname);
         handleOidcResult(oidcResult);
-        return;
-    }
-    if (oidcError) {
+    } else if (oidcError) {
         window.history.replaceState({}, '', window.location.pathname);
-        setLoginResult("OIDC login failed");
+        state.value = 'failed';
     }
 
-    const configuration = new Configuration({
-        basePath: basePath,
-    });
-    const loginApi = new LoginApi(configuration);
-    loginApi.loginOptions().then((_providers) => {
-        for (const _provider of _providers.data) {
-            oauthproviders.value.push({
-                name: _provider.split("/")[1],
-                rustdesk_name: _provider.split("/")[1]
-            });
-        }
+    // Read even while signing in, so Try again works after a failed token exchange.
+    new LoginApi(new Configuration({ basePath: basePath })).loginOptions().then((options) => {
+        const first = options.data[0];
+        if (first) provider.value = first.split("/")[1];
+        else if (state.value === 'idle') state.value = 'unavailable';
     }).catch((error) => {
         console.log(error);
+        if (state.value === 'idle') state.value = 'unavailable';
     });
 })
 </script>
+<style scoped>
+.login-dots {
+    background-image: radial-gradient(rgb(var(--fg) / 0.08) 1px, transparent 1px);
+    background-size: 18px 18px;
+}
+.login-glow {
+    background: radial-gradient(420px 260px at 50% 50%, rgb(var(--accent) / 0.10), transparent 70%);
+}
+</style>

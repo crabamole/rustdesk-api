@@ -7,7 +7,7 @@ This website use:
 - And many others
 */
 
-import { Configuration, SoftwareApi, UserApi, UserListResponse } from "@/api";
+import { SoftwareApi, UserApi, UserListResponse } from "@/api";
 import { GroupApi, Group, PeerApi, Peer, PeerDetail, Admission, AdmissionWebhookInfo } from '@/api';
 import { AuditApi, AuditConnDetail, AuditConnLog, AuditExportResponse, AuditExportSettingsUpdate, AuditRetentionResponse, AuditRetentionUpdate, ExportTestResult, Overview } from '@/api';
 import { useUserStore } from "@/stores/sctgDeskStore";
@@ -80,27 +80,11 @@ export function resetPeerKey(id: string): Promise<unknown> {
     return new PeerApi(useUserStore().api_configuration).peerResetKey(id);
 }
 
-/**
- * Retrieves the server version.
- * 
- * @return {Promise<string>} A promise that resolves with the server version.
- */
+/** The server version (admin only); resolves "" when it cannot be read, e.g. before sign-in. */
 export function getServerVersion(): Promise<string> {
-    const configuration = new Configuration({ basePath: basePath });
-    const softwareApi = new SoftwareApi(configuration);
-    return new Promise<string>((resolve, reject) => {
-        softwareApi.softwareVersion().then((response) => {
-            if (response.status == 200) {
-                resolve(response.data.server);
-            }
-            else {
-                resolve("");
-            }
-        }).catch((error) => {
-            console.error(error);
-            resolve("");
-        });
-    });
+    return new SoftwareApi(useUserStore().api_configuration).softwareVersion()
+        .then((response) => response.data.server ?? "")
+        .catch(() => "");
 }
 
 /** Asks the admission webhook about pending device `id` now; resolves to its stored result. */
