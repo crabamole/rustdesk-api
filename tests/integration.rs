@@ -1161,9 +1161,13 @@ async fn test_strategy_endpoints_require_admin() {
 #[rocket::async_test]
 async fn test_software_version() {
     let (client, _dir) = test_client().await;
+    let resp = client.get("/api/software/version/server").header(ContentType::JSON).dispatch().await;
+    assert_eq!(resp.status(), Status::Unauthorized);
+    let admin = login_admin(&client).await;
     let resp = client
         .get("/api/software/version/server")
         .header(ContentType::JSON)
+        .header(auth_header(&admin))
         .dispatch()
         .await;
     assert_eq!(resp.status(), Status::Ok);
@@ -2602,7 +2606,7 @@ async fn test_sigterm_reports_unready_but_serves_until_requests_stop() {
     // Proxies that have not noticed yet keep sending requests: each is still served, well past the quiet period.
     let start = std::time::Instant::now();
     while start.elapsed() < std::time::Duration::from_secs(8) {
-        assert_eq!(http_status(port, "/api/software/version/server").await, Some(200), "at {:?}", start.elapsed());
+        assert_eq!(http_status(port, "/api/login-options").await, Some(200), "at {:?}", start.elapsed());
         tokio::time::sleep(std::time::Duration::from_secs(1)).await;
     }
     assert!(child.try_wait().unwrap().is_none(), "still serving while requests arrive");

@@ -3111,15 +3111,14 @@ async fn users_client(
 
 /// # Retrieve the server version
 ///
-/// This function is an API endpoint that retrieves the version of the server.
-/// It is tagged with "software" for OpenAPI documentation.
+/// Admin only: the console footer shows it after sign-in; nobody else needs it.
 ///
 /// ## Returns
 ///
 /// If successful, this function returns a `Json<SoftwareVersionResponse>` object containing the version of the server.
 #[openapi(tag = "software")]
 #[get("/api/software/version/server", format = "application/json")]
-async fn software_version() -> Json<SoftwareVersionResponse> {
+async fn software_version(_user: AuthenticatedAdmin) -> Json<SoftwareVersionResponse> {
     log::debug!("software_version");
     // MAIN_PKG_VERSION is an optional runtime override; nothing sets it by
     // default, so fall back to this crate's version instead of panicking.
@@ -5142,9 +5141,21 @@ mod tests {
     #[rocket::async_test]
     async fn test_software_version() {
         let client = test_client().await;
+        let resp = client.get("/api/software/version/server").header(ContentType::JSON).dispatch().await;
+        assert_eq!(resp.status(), Status::Unauthorized, "no session");
+        let admin = login_admin(&client).await;
+        let (user, _) = create_user_and_login(&client, &admin, "version_reader").await;
         let resp = client
             .get("/api/software/version/server")
             .header(ContentType::JSON)
+            .header(auth_header(&user))
+            .dispatch()
+            .await;
+        assert_eq!(resp.status(), Status::Unauthorized, "not an admin");
+        let resp = client
+            .get("/api/software/version/server")
+            .header(ContentType::JSON)
+            .header(auth_header(&admin))
             .dispatch()
             .await;
         assert_eq!(resp.status(), Status::Ok);
